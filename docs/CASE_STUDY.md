@@ -133,6 +133,11 @@ results were *read*.
 
 ## What I built
 
+![Model against likelihood ratio](screenshots/model-vs-lr.jpg)
+
+*A half-sibling pair scored under every hypothesis. Avuncular and half siblings
+return the same number, 5.88, because the mathematics cannot tell them apart.*
+
 A **Streamlit interface** so the work can be examined rather than described:
 enter or simulate a pair, get a calibrated prediction with the IBS evidence
 behind it, then score the same pair with the classical likelihood ratio and see

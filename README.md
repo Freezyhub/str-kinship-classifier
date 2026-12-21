@@ -15,6 +15,12 @@ is picked by a rule written down **before** any results are seen.
 > accuracy figure here is an **upper bound**, not an estimate of casework
 > performance. **Not validated for forensic or legal use.**
 
+![The app's overview page](docs/screenshots/home.jpg)
+
+<sub>Screenshots show the committed **demo** model, which is why the metrics are
+modest - it is trained on 960 simulated pairs so the interface runs on
+clone.</sub>
+
 **Start here:** [the case study](docs/CASE_STUDY.md) - what the question was,
 what the models found, and why the errors land where they do.
 
@@ -40,6 +46,7 @@ huggingface/README.md  the Space card, used when deploying
 docs/
   CASE_STUDY.md        the write-up: problem, method, results, limits
   MODEL_CARD.md        intended use, evaluation, known failure modes
+  screenshots/         the images in this README
 scripts/               demo-artifact builder
 ```
 
@@ -113,6 +120,24 @@ TabNet and GATv2 need a GPU to be practical; the other four run on CPU.
 6. **Significance.** Wilcoxon signed-rank on the fold scores and McNemar's
    exact test on the test predictions, because a gap of a few tenths of a
    point across five folds is usually noise.
+
+## What it looks like
+
+**Predict** - a pair in, a calibrated relationship out, with the
+identity-by-state evidence that produced it:
+
+![The predict page](docs/screenshots/predict.jpg)
+
+**Model vs LR** - the same pair scored by the classical likelihood ratio.
+This is a half-sibling pair, and it shows the limit below in one line:
+avuncular and half siblings both score **5.88**, identical to the decimal:
+
+![Model against likelihood ratio](docs/screenshots/model-vs-lr.jpg)
+
+**Model results** - the selection rule, written before the models ran, applied
+in the open:
+
+![The selection rule](docs/screenshots/selection-rule.jpg)
 
 ## The limit worth knowing about
 
