@@ -1,0 +1,13 @@
+# Everything the research notebook needs on top of the app's requirements.
+-r ../requirements.txt
+
+shap>=0.44
+statsmodels>=0.14
+matplotlib>=3.7
+seaborn>=0.13
+
+# Deep models. Install the build that matches your CUDA runtime; on Colab
+# torch is already present.
+torch>=2.0
+pytorch-tabnet>=4.1
+torch-geometric>=2.5

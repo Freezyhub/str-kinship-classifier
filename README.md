@@ -36,6 +36,7 @@ notebooks/
 tests/                 pytest suite for the feature and LR maths
 data/sample_pairs.csv  120 simulated pairs, ready for the batch uploader
 artifacts/             demo model, so the app runs before you train anything
+huggingface/README.md  the Space card, used when deploying
 docs/
   CASE_STUDY.md        the write-up: problem, method, results, limits
   MODEL_CARD.md        intended use, evaluation, known failure modes
@@ -49,9 +50,34 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
+`requirements.txt` is the app's runtime only. The notebook needs more - shap,
+torch, TabNet, PyTorch Geometric - which are in
+`notebooks/requirements-research.txt`, kept separate so the deployed app does
+not install a deep-learning stack it never imports.
+
 Then open http://localhost:8501. Try **Predict** - load a simulated example,
 press Predict relationship - then **Model vs LR** to see the same pair scored
 by the classical method.
+
+## Deploy to a Hugging Face Space
+
+Create the Space first at <https://huggingface.co/new-space> - SDK
+**Streamlit**, hardware **CPU basic** is enough - then:
+
+```powershell
+.\scripts\deploy_space.ps1 -Space <your-username>/str-kinship-classifier
+```
+
+```bash
+scripts/deploy_space.sh <your-username>/str-kinship-classifier
+```
+
+The script clones the Space, copies in only what the app needs (`app.py`,
+`pages/`, `kinship/`, `artifacts/`, `data/`, `.streamlit/`,
+`requirements.txt`), uses `huggingface/README.md` as the Space card, then
+commits and pushes. The notebook, tests and docs stay out, so the Space builds
+quickly. Git will ask for your Hugging Face username and an access token with
+**write** scope.
 
 ## Run the research notebook
 
