@@ -1,0 +1,122 @@
+# STR kinship classification
+
+Given two 24-locus autosomal STR profiles, predict the biological relationship
+between the two people - parent-child, full siblings, half siblings, avuncular
+(uncle/aunt to nephew/niece), or unrelated - and compare that prediction
+against the likelihood ratio that forensic laboratories already use.
+
+Six model families are trained under one shared protocol, and the final model
+is picked by a rule written down **before** any results are seen.
+
+> **The data is simulated.** Every profile was generated under Mendelian
+> inheritance from allele ranges resembling real STR kits. No casework samples
+> were used. Real profiles carry allele drop-out, stutter, mixtures, mutation
+> and population structure that the simulation does not reproduce, so every
+> accuracy figure here is an **upper bound**, not an estimate of casework
+> performance. **Not validated for forensic or legal use.**
+
+## What is in here
+
+```
+app.py                 Streamlit interface - Home
+pages/                 Predict, Model vs LR, Model results, About
+kinship/               the library the app and the notebook share
+  features.py            per-locus comparison -> 16 pair-level features
+  lr.py                  classical likelihood ratio (Cotterman IBD)
+  model_io.py            artifact loading
+  simulate.py            Mendelian profile simulator
+  ui.py                  shared page furniture
+notebooks/
+  STR_Kinship_Research.ipynb   the research: all six models, end to end
+  make_research_notebook.py    the script that generates that notebook
+  smoke_test.py                runs the notebook's logic on synthetic data
+tests/                 pytest suite for the feature and LR maths
+data/sample_pairs.csv  120 simulated pairs, ready for the batch uploader
+artifacts/             demo model, so the app runs before you train anything
+docs/                  model card and write-up
+scripts/               demo-artifact builder
+```
+
+## Run the app
+
+```bash
+pip install -r requirements.txt
+streamlit run app.py
+```
+
+Then open http://localhost:8501. Try **Predict** - load a simulated example,
+press Predict relationship - then **Model vs LR** to see the same pair scored
+by the classical method.
+
+## Run the research notebook
+
+Open `notebooks/STR_Kinship_Research.ipynb` in Colab on a GPU runtime and run
+it top to bottom. It trains SVM, XGBoost, LightGBM, an MLP, TabNet and a GATv2
+graph network, then writes its artifacts to the output directory set in the
+config cell. Copy those over `artifacts/` and the app shows the real results
+instead of the demo ones.
+
+TabNet and GATv2 need a GPU to be practical; the other four run on CPU.
+
+## Method, briefly
+
+1. **Per-locus comparison.** For each of 24 loci, count how many alleles the
+   pair shares (IBS 0, 1 or 2), whether they are opposing homozygotes, whether
+   the locus is compatible with parent-child inheritance, and the numeric gaps
+   between allele repeat counts.
+2. **Aggregation.** Those comparisons are summarised into 16 pair-level
+   features - counts, proportions, and the mean and spread of the gaps.
+3. **Evaluation protocol.** One family-grouped held-out split, and stratified
+   family-grouped cross-validation folds computed once and reused by every
+   model. Scaling is fitted inside each fold. No family appears on both sides
+   of any split, so a model cannot memorise a relative and score it as a
+   stranger.
+4. **Equal budget.** Each scikit-learn model gets 20 sampled hyper-parameter
+   configurations; TabNet and GATv2 get 5, because each fit costs far more.
+   That favours the first four, and the notebook says so rather than claiming
+   a fair fight.
+5. **Selection rule, declared first.** Highest mean CV F1 wins. Anything within
+   one standard deviation of the leader counts as tied, and ties are broken on
+   stability, then calibration, then explainability, then cost. The rule is
+   written in the notebook before a single model is trained.
+6. **Significance.** Wilcoxon signed-rank on the fold scores and McNemar's
+   exact test on the test predictions, because a gap of a few tenths of a
+   point across five folds is usually noise.
+
+## The limit worth knowing about
+
+Half siblings and avuncular pairs have **identical** Cotterman coefficients:
+k0 = 0.5, k1 = 0.5, k2 = 0. With unlinked autosomal STRs they are not
+separable - not by this model, not by the likelihood ratio, not by any method
+using this evidence alone. Most of the confusion sits in exactly that cell.
+Separating them needs linked markers, X-STRs, mitochondrial or Y haplotypes,
+or more relatives typed.
+
+The app states this on the page rather than hiding it, because a model that
+claimed to tell them apart would be wrong.
+
+## Testing
+
+```bash
+pip install pytest
+pytest
+```
+
+The suite checks the feature maths against hand-worked genotypes, confirms
+that simulated relatives produce the IBS patterns inheritance requires, and
+asserts the property above - that half-sibling and avuncular likelihood ratios
+come out identical.
+
+## Honest limitations
+
+- Simulated data throughout; no drop-out, stutter, mutation or mixtures.
+- Allele frequencies are estimated from the simulated set unless you upload a
+  real frequency table, so the likelihood ratios are indicative only.
+- Independent loci are assumed; real kits include linked markers.
+- A single population, no substructure, no theta correction.
+- Five relationship classes; real casework includes grandparent-grandchild,
+  first cousins and more distant ties.
+
+## Licence
+
+MIT - see [LICENSE](LICENSE).

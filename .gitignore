@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Streamlit
+.streamlit/secrets.toml
+
+# Local outputs - the committed artifacts/ are the demo set, kept on purpose
+outputs/
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
