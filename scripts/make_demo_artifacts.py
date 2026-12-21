@@ -27,6 +27,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 from kinship import features as F          # noqa: E402
+from kinship import lr as LR                # noqa: E402
 from kinship import simulate               # noqa: E402
 
 SEED = 42
@@ -100,6 +101,21 @@ pd.DataFrame([dict(Model="XGBoost", **metrics)]).to_csv(
 pd.DataFrame({"XGBoost": fold_scores}).rename_axis("fold").to_csv(
     os.path.join(OUT, "fold_scores.csv"))
 
+# ---- Benchmark against the classical likelihood ratio -------------------
+# Allele frequencies come from the TRAINING pairs only: estimating them on the
+# full set would hand the baseline test information and flatter it.
+print("Benchmarking against the likelihood ratio...")
+freqs = LR.AlleleFrequencies.from_genotypes(df.iloc[train_idx], loci)
+bench = LR.benchmark(
+    pairs=df.iloc[test_idx],
+    truth=df.iloc[test_idx]["relationship_type"],
+    model_predictions=[encoder.classes_[i] for i in y_pred],
+    freqs=freqs,
+    loci=loci,
+    model_name="XGBoost (demo)",
+)
+bench.to_csv(os.path.join(OUT, "lr_benchmark.csv"), index=False)
+
 with open(os.path.join(OUT, "model_card.json"), "w", encoding="utf-8") as fh:
     json.dump({
         "chosen_model": "XGBoost (demo)",
@@ -121,5 +137,9 @@ with open(os.path.join(OUT, "model_card.json"), "w", encoding="utf-8") as fh:
 print("\nDemo artefacts written to", OUT)
 print("  CV F1 %.4f | test F1 %.4f | accuracy %.4f"
       % (metrics["CV_F1_mean"], metrics["F1_weighted"], metrics["Accuracy"]))
+print("  LR benchmark (4 collapsed classes):")
+for _, row in bench.iterrows():
+    print("    %-18s accuracy %.4f | weighted F1 %.4f"
+          % (row["Method"], row["Accuracy"], row["F1_weighted"]))
 for name in sorted(os.listdir(OUT)):
     print("   ", name)

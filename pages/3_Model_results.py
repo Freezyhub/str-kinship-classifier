@@ -208,3 +208,98 @@ which is exactly why the tie-break criteria above carry the decision rather
 than the raw score.
     """
 )
+
+# ----------------------------------------------- likelihood-ratio benchmark
+st.markdown("---")
+st.subheader("Does it beat the classical method?")
+
+st.markdown(
+    """
+Comparing six models with each other says nothing about whether any of them
+improves on what forensic laboratories already do. The **likelihood ratio** is
+that baseline: no learning, no training data, just population allele
+frequencies and Mendelian inheritance.
+
+Three things make the comparison fair:
+
+- Allele frequencies are estimated from the **training split only**, so the
+  baseline is never handed test information.
+- Both methods are scored on **four classes**, with half siblings and avuncular
+  merged. The likelihood ratio gives those two identical coefficients and
+  cannot separate them even in principle, so marking it wrong for that would
+  penalise a distinction it never claims to make.
+- The likelihood ratio is a hypothesis test, not a classifier, so it is given
+  an explicit decision rule: the best-supported hypothesis wins, and a pair is
+  called unrelated when no hypothesis beats that baseline.
+
+Because the hardest distinction has been removed, both numbers here read higher
+than the five-class scores above. They are comparable with each other, not with
+the table at the top of this page.
+    """
+)
+
+if not bundle.has_benchmark:
+    st.info(
+        "No benchmark found. The research notebook writes `lr_benchmark.csv` "
+        "alongside the other artefacts in Section 17; copy it into the "
+        "artefact folder to see the comparison here."
+    )
+else:
+    bench = bundle.lr_benchmark.copy()
+
+    cols = st.columns(len(bench))
+    for col, (_, row) in zip(cols, bench.iterrows()):
+        col.metric(row["Method"], "%.1f%%" % (100 * row["Accuracy"]),
+                   help="Accuracy on %d held-out pairs, four collapsed classes."
+                        % int(row["N"]))
+
+    display_cols = ["Method", "Accuracy", "F1_weighted", "F1_macro"]
+    st.dataframe(
+        bench[[c for c in display_cols if c in bench.columns]]
+        .round(4).set_index("Method"),
+        use_container_width=True,
+    )
+
+    # Per-class F1, where the two methods actually differ.
+    class_cols = [c for c in bench.columns if c.startswith("F1_")
+                  and c not in ("F1_weighted", "F1_macro")]
+    if class_cols:
+        tidy = bench.melt(id_vars="Method", value_vars=class_cols,
+                          var_name="Class", value_name="F1")
+        tidy["Class"] = tidy["Class"].str.replace("F1_", "", regex=False)
+        tidy["Class"] = tidy["Class"].map(
+            lambda c: {"second_degree": "Second degree",
+                       "parent_child": "Parent-child",
+                       "full_sibs": "Full siblings",
+                       "unrelated": "Unrelated"}.get(c, c))
+        fig = px.bar(tidy, x="Class", y="F1", color="Method", barmode="group",
+                     color_discrete_sequence=[ui.PRIMARY, ui.ACCENT],
+                     title="Per-class F1: learned model against the likelihood ratio")
+        fig.update_layout(height=360, yaxis_range=[0, 1.05],
+                          margin=dict(l=10, r=10, t=50, b=10))
+        st.plotly_chart(fig, use_container_width=True)
+
+    # State the outcome in words rather than leaving the reader to infer it.
+    model_row = bench.iloc[0]
+    lr_row = bench.iloc[1]
+    gap = model_row["F1_weighted"] - lr_row["F1_weighted"]
+    if abs(gap) < 0.01:
+        verdict = ("The two are level on this test set. With a few hundred pairs "
+                   "a gap this small is not evidence that either method is better.")
+    elif gap > 0:
+        verdict = ("The model is ahead by %.3f weighted F1 here - on simulated data "
+                   "drawn from the same process it was trained on, which the "
+                   "likelihood ratio never saw." % gap)
+    else:
+        verdict = ("The likelihood ratio is ahead by %.3f weighted F1. It uses "
+                   "allele rarity, which the 16 features do not: they count how "
+                   "many alleles are shared, not how unusual those alleles are."
+                   % abs(gap))
+    st.markdown("**%s**" % verdict)
+
+    st.caption(
+        "A win here is not a claim about casework. The model is scored on the "
+        "distribution it was trained on; the likelihood ratio was derived from "
+        "population genetics decades before this dataset existed. Neither can "
+        "separate half siblings from avuncular pairs."
+    )

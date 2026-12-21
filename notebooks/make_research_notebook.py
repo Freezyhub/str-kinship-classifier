@@ -1445,6 +1445,7 @@ for label, pred in [(CHOSEN, lr_df["model_pred"]), ("Likelihood ratio", lr_df["l
         "F1_macro":   f1_score(truth, pred, average="macro", zero_division=0),
     })
 head_to_head = pd.DataFrame(scores_table)
+head_to_head["N"] = len(lr_df)
 display(head_to_head.round(4))
 
 print("\nPer-class F1:\n")
@@ -1455,6 +1456,13 @@ per_class = pd.DataFrame({
                                  labels=LR_CLASSES, zero_division=0),
 }, index=LR_CLASSES)
 display(per_class.round(3))
+
+# The app reads this exact shape from lr_benchmark.csv, so assemble it here:
+# one row per method, per-class F1 widened into F1_<class> columns.
+lr_benchmark_df = head_to_head.copy()
+for cls in LR_CLASSES:
+    lr_benchmark_df["F1_" + cls] = [per_class.loc[cls, CHOSEN],
+                                    per_class.loc[cls, "Likelihood ratio"]]
 
 print("\nWhere each method puts its errors:\n")
 print("%s:" % CHOSEN)
@@ -1781,6 +1789,11 @@ with open(os.path.join(OUT_DIR, "model_card.json"), "w") as fh:
     json.dump(artifacts, fh, indent=2)
 
 joblib.dump(label_encoder, os.path.join(OUT_DIR, "label_encoder.joblib"))
+
+# The likelihood-ratio benchmark from Section 17. The app shows it on its
+# model-results page when this file is present.
+lr_benchmark_df.to_csv(os.path.join(OUT_DIR, "lr_benchmark.csv"), index=False)
+lr_df.to_csv(os.path.join(OUT_DIR, "lr_scores_test.csv"), index=False)
 
 if CHOSEN in FITTED:
     joblib.dump(FITTED[CHOSEN], os.path.join(OUT_DIR, "best_model_pipeline.joblib"))

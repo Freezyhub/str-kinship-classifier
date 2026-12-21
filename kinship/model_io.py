@@ -26,6 +26,7 @@ ENCODER_FILE = "label_encoder.joblib"
 CARD_FILE = "model_card.json"
 RESULTS_FILE = "results_all_models.csv"
 FOLDS_FILE = "fold_scores.csv"
+BENCHMARK_FILE = "lr_benchmark.csv"   # optional: the likelihood-ratio comparison
 
 
 @dataclass
@@ -37,6 +38,7 @@ class ModelBundle:
     card: dict = field(default_factory=dict)
     results: Optional[pd.DataFrame] = None
     fold_scores: Optional[pd.DataFrame] = None
+    lr_benchmark: Optional[pd.DataFrame] = None
     source_dir: str = ""
     errors: list = field(default_factory=list)
 
@@ -47,6 +49,10 @@ class ModelBundle:
     @property
     def model_name(self) -> str:
         return self.card.get("chosen_model", "unknown")
+
+    @property
+    def has_benchmark(self) -> bool:
+        return self.lr_benchmark is not None and not self.lr_benchmark.empty
 
     @property
     def is_demo(self) -> bool:
@@ -116,7 +122,8 @@ def load_bundle(directory: str = ARTIFACT_DIR) -> ModelBundle:
         except Exception as exc:
             bundle.errors.append("Could not read the model card: %s" % exc)
 
-    for attr, filename in (("results", RESULTS_FILE), ("fold_scores", FOLDS_FILE)):
+    for attr, filename in (("results", RESULTS_FILE), ("fold_scores", FOLDS_FILE),
+                           ("lr_benchmark", BENCHMARK_FILE)):
         path = os.path.join(directory, filename)
         if os.path.exists(path):
             try:

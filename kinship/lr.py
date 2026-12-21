@@ -301,3 +301,131 @@ def format_lr(lr: float, log10_lr: float) -> str:
     if abs(log10_lr) < 6:
         return "%,.1f".replace(",", "") % lr if lr >= 1 else "%.3g" % lr
     return "1e%+.1f" % log10_lr
+
+
+# ---------------------------------------------------------------------------
+# Turning the likelihood ratio into a classifier, so it can be benchmarked
+# against the model on the same footing.
+#
+# The LR is a hypothesis test, not a classifier: it answers "how much does the
+# evidence favour THIS relationship over unrelated?", one hypothesis at a time.
+# Comparing it with a classifier needs an explicit decision rule, stated here
+# rather than buried in a notebook cell.
+# ---------------------------------------------------------------------------
+
+# half_sibs and avuncular have identical coefficients, so the LR cannot choose
+# between them. Scoring it on a five-class problem would mark it wrong for a
+# distinction it never claims to make; both methods are scored on these four.
+COLLAPSE = {"half_sibs": "second_degree", "avuncular": "second_degree"}
+BENCHMARK_CLASSES = ["full_sibs", "parent_child", "second_degree", "unrelated"]
+
+# The hypotheses the LR actually tests. "unrelated" is the denominator of every
+# ratio, so it is not a hypothesis here - it is what losing to zero means.
+BENCHMARK_HYPOTHESES = ["parent_child", "full_sibs", "second_degree"]
+
+# second_degree stands in for the two indistinguishable relationships.
+_BENCHMARK_IBD = dict(IBD_COEFFICIENTS)
+_BENCHMARK_IBD["second_degree"] = IBD_COEFFICIENTS["half_sibs"]
+
+
+def collapse_label(label: str) -> str:
+    """Map a five-class label onto the four benchmark classes."""
+    return COLLAPSE.get(label, label)
+
+
+def classify_pair(p1: Dict[str, tuple], p2: Dict[str, tuple],
+                  freqs: AlleleFrequencies, loci: Sequence[str]) -> dict:
+    """The LR's own verdict on a pair.
+
+    The best-supported hypothesis wins; when none of them beats the unrelated
+    baseline (every log10 LR at or below zero) the pair is called unrelated.
+    """
+    scores = {}
+    for hypothesis in BENCHMARK_HYPOTHESES:
+        coefficients = _BENCHMARK_IBD[hypothesis]
+        scores[hypothesis] = _log10_lr_with_coefficients(p1, p2, freqs, loci, coefficients)
+
+    best = max(scores, key=lambda k: scores[k])
+    label = "unrelated" if scores[best] <= 0 else best
+    return {"label": label, "scores": scores, "margin": scores[best]}
+
+
+def _log10_lr_with_coefficients(p1, p2, freqs, loci, coefficients) -> float:
+    """Combined log10 LR for arbitrary (k0, k1, k2). -inf marks an exclusion."""
+    k0, k1, k2 = coefficients
+    total = 0.0
+    for locus in loci:
+        g1 = p1.get(locus, (None, None))
+        g2 = p2.get(locus, (None, None))
+        if any(x is None or pd.isna(x) for x in (*g1, *g2)):
+            continue
+
+        a1, a2 = float(g1[0]), float(g1[1])
+        b1, b2 = float(g2[0]), float(g2[1])
+        pb1, pb2 = freqs.freq(locus, b1), freqs.freq(locus, b2)
+        p_g2 = _genotype_probability(pb1, pb2, b1 == b2)
+        if p_g2 <= 0:
+            continue
+
+        def transmitted(x):
+            return 0.5 * ((a1 == x) + (a2 == x))
+
+        if b1 == b2:
+            shared_one = 2.0 * transmitted(b1) * pb1
+        else:
+            shared_one = transmitted(b1) * pb2 + transmitted(b2) * pb1
+
+        identical = 1.0 if sorted([a1, a2]) == sorted([b1, b2]) else 0.0
+        value = k0 + k1 * (shared_one / p_g2) + k2 * (identical / p_g2)
+
+        if value <= 0:
+            return float("-inf")
+        total += math.log10(value)
+    return total
+
+
+def benchmark(pairs: pd.DataFrame, truth: Sequence[str], model_predictions: Sequence[str],
+              freqs: AlleleFrequencies, loci: Sequence[str],
+              model_name: str = "Model") -> pd.DataFrame:
+    """Score a model and the likelihood ratio on the same pairs.
+
+    `pairs` holds raw allele columns, `truth` and `model_predictions` the
+    five-class labels; both are collapsed to the four benchmark classes here.
+    Returns one row per method with accuracy and F1, plus per-class F1.
+    """
+    from sklearn.metrics import accuracy_score, f1_score
+
+    from .features import profiles_to_row  # noqa: F401  (kept for symmetry)
+
+    lr_labels = []
+    for _, row in pairs.iterrows():
+        p1, p2 = _profiles_from_row(row, loci)
+        lr_labels.append(classify_pair(p1, p2, freqs, loci)["label"])
+
+    y_true = [collapse_label(t) for t in truth]
+    y_model = [collapse_label(p) for p in model_predictions]
+
+    rows = []
+    for name, predictions in [(model_name, y_model), ("Likelihood ratio", lr_labels)]:
+        per_class = f1_score(y_true, predictions, average=None,
+                             labels=BENCHMARK_CLASSES, zero_division=0)
+        record = {
+            "Method": name,
+            "Accuracy": accuracy_score(y_true, predictions),
+            "F1_weighted": f1_score(y_true, predictions, average="weighted", zero_division=0),
+            "F1_macro": f1_score(y_true, predictions, average="macro", zero_division=0),
+            "N": len(y_true),
+        }
+        for cls, value in zip(BENCHMARK_CLASSES, per_class):
+            record["F1_" + cls] = float(value)
+        rows.append(record)
+
+    return pd.DataFrame(rows)
+
+
+def _profiles_from_row(row, loci: Sequence[str]):
+    p1, p2 = {}, {}
+    for locus in loci:
+        p1[locus] = (row.get("%s_a_p1" % locus), row.get("%s_b_p1" % locus))
+        p2[locus] = (row.get("%s_a_p2" % locus), row.get("%s_b_p2" % locus))
+    return p1, p2

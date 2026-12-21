@@ -140,9 +140,11 @@ avuncular and half siblings both score **5.88**, identical to the decimal:
 ![Model against likelihood ratio](docs/screenshots/model-vs-lr.jpg)
 
 **Model results** - the selection rule, written before the models ran, applied
-in the open:
+in the open, and the head-to-head against the classical likelihood ratio:
 
 ![The selection rule](docs/screenshots/selection-rule.jpg)
+
+![The likelihood-ratio benchmark](docs/screenshots/lr-benchmark.jpg)
 
 ## The limit worth knowing about
 
