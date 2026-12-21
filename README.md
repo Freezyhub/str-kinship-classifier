@@ -15,6 +15,9 @@ is picked by a rule written down **before** any results are seen.
 > accuracy figure here is an **upper bound**, not an estimate of casework
 > performance. **Not validated for forensic or legal use.**
 
+**Start here:** [the case study](docs/CASE_STUDY.md) - what the question was,
+what the models found, and why the errors land where they do.
+
 ## What is in here
 
 ```
@@ -33,7 +36,9 @@ notebooks/
 tests/                 pytest suite for the feature and LR maths
 data/sample_pairs.csv  120 simulated pairs, ready for the batch uploader
 artifacts/             demo model, so the app runs before you train anything
-docs/                  model card and write-up
+docs/
+  CASE_STUDY.md        the write-up: problem, method, results, limits
+  MODEL_CARD.md        intended use, evaluation, known failure modes
 scripts/               demo-artifact builder
 ```
 
