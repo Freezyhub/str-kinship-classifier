@@ -65,6 +65,12 @@ Brier score and top-label ECE for calibration, plus fit and predict time.
 Significance is tested rather than assumed: Wilcoxon signed-rank on fold
 scores, McNemar's exact test on test predictions.
 
+The chosen model is also benchmarked against the **classical kinship likelihood
+ratio** on the same test pairs (notebook Section 17), with allele frequencies
+estimated from the training split only. Both methods are scored on four classes,
+with half siblings and avuncular merged, because the LR assigns them identical
+coefficients and cannot separate them even in principle.
+
 ## Selection rule
 
 Declared in the notebook before any model is trained:

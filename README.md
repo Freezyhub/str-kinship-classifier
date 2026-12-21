@@ -120,6 +120,11 @@ TabNet and GATv2 need a GPU to be practical; the other four run on CPU.
 6. **Significance.** Wilcoxon signed-rank on the fold scores and McNemar's
    exact test on the test predictions, because a gap of a few tenths of a
    point across five folds is usually noise.
+7. **A baseline that is not another model.** The chosen model is scored head to
+   head against the classical likelihood ratio on the same test pairs, with
+   allele frequencies estimated from the training split only. Both are judged
+   on four classes, since the LR cannot distinguish half siblings from
+   avuncular pairs even in principle and should not be marked down for it.
 
 ## What it looks like
 

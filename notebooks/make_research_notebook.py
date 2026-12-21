@@ -38,7 +38,8 @@ evaluation protocol** and records the evidence used to select a final model:
 | Neural (graph) | GATv2 graph attention network |
 
 The selection rule is declared **before** any model is run (Section 6) and
-applied mechanically to cross-validation results in Section 13.
+applied mechanically to the cross-validation results in Section 16. Section 17
+then benchmarks the winner against the classical likelihood ratio.
 ''')
 
 # ================================================================ provenance
@@ -228,12 +229,12 @@ method:
   closely two non-identical alleles are related by repeat length.
 
 The aggregation step produces 16 pair-level features. The same per-locus
-function also feeds the graph model in Section 11, which consumes the per-locus
+function also feeds the graph model in Section 12, which consumes the per-locus
 values directly instead of their aggregate.
 ''')
 
 code(r'''
-# Per-locus feature names used by the graph model (Section 11), in a fixed order.
+# Per-locus feature names used by the graph model (Section 12), in a fixed order.
 LOCUS_FEATURE_NAMES = ["shared_count", "ibs0", "ibs1", "ibs2",
                        "opp_homozygote", "min_gap", "mean_best_gap", "pc_compatible"]
 
@@ -399,7 +400,7 @@ md(r'''
 ## 5. Evaluation protocol
 
 Every model in this notebook is evaluated under exactly the same protocol. This
-is what makes the comparison in Section 12 meaningful.
+is what makes the comparison in Section 13 meaningful.
 
 **Family-grouped splitting.** Relatives share genetic information, so placing
 two pairs from the same family on opposite sides of a split would leak the
@@ -1254,8 +1255,302 @@ print("  accuracy %.4f | weighted F1 %.4f | ROC AUC %.4f | PR AUC %.4f"
 print("  hyper-parameters:", BEST_PARAMS[CHOSEN])
 ''')
 
+# ============================================= likelihood-ratio benchmark
+md(r'''
+## 17. Benchmark against the classical likelihood ratio
+
+Everything so far compares machine-learning models with each other. The
+question a forensic reader will ask is different: **does any of this beat the
+method laboratories already use?**
+
+The established approach is the **kinship likelihood ratio**. For a stated
+hypothesis (say, full siblings) it computes
+
+$$LR = \frac{P(\text{observed genotypes} \mid \text{related as stated})}
+            {P(\text{observed genotypes} \mid \text{unrelated})}$$
+
+locus by locus, using **population allele frequencies**, and multiplies across
+loci. It involves no learning at all. A rare shared allele counts for far more
+than a common one - information the models in this notebook never see, because
+their features count how *many* alleles are shared, not how *unusual* those
+alleles are.
+
+Three things make the comparison fair:
+
+1. **Frequencies are estimated from the training pairs only.** Using the full
+   dataset would leak test information into the baseline and flatter it.
+2. **Both methods are scored on the same collapsed label set.** The LR assigns
+   `half_sibs` and `avuncular` *identical* IBD coefficients, so it cannot
+   distinguish them even in principle. Scoring it on the five-class problem
+   would penalise it for a distinction it never claims to make. Both methods
+   are therefore evaluated on four classes, with the two second-degree
+   relationships merged.
+3. **The LR gets an explicit decision rule.** It is a hypothesis test, not a
+   classifier: it is turned into one by taking the best-supported hypothesis,
+   and calling the pair unrelated when no hypothesis beats that baseline
+   (every log10 LR at or below zero).
+
+Collapsing the classes also means the model's accuracy here will read **higher**
+than the five-class figures in Section 13 - the hardest distinction has been
+removed, for both sides equally.
+''')
+
+code(r'''
+# ---- Allele frequencies, estimated from the TRAINING pairs only ----------
+MIN_FREQ = 5e-4   # floor, so one unseen allele cannot zero out an entire LR
+
+def estimate_allele_frequencies(frame, loci):
+    table = {}
+    for locus in loci:
+        counts = {}
+        for col in ["%s_a_p1" % locus, "%s_b_p1" % locus,
+                    "%s_a_p2" % locus, "%s_b_p2" % locus]:
+            if col not in frame.columns:
+                continue
+            for allele in frame[col].dropna().astype(float):
+                counts[allele] = counts.get(allele, 0.0) + 1.0
+        total = sum(counts.values())
+        table[locus] = {a: c / total for a, c in counts.items()} if total else {}
+    return table
+
+
+df_train_raw = df.iloc[train_idx]
+df_test_raw  = df.iloc[test_idx]
+FREQS = estimate_allele_frequencies(df_train_raw, locus_names)
+
+print("Allele frequencies estimated from %d training pairs." % len(df_train_raw))
+print("Alleles seen per locus: min %d, median %d, max %d"
+      % (min(len(v) for v in FREQS.values()),
+         int(np.median([len(v) for v in FREQS.values()])),
+         max(len(v) for v in FREQS.values())))
+print("""
+Caveat. These are estimates from simulated profiles, not a published reference
+table, and relatives in the training set make them mildly non-independent. Real
+casework would use a validated population database. The LR numbers below are
+therefore indicative of the method, not quotable as casework strength.
+""")
+''')
+
+code(r'''
+# ---- The likelihood ratio itself ----------------------------------------
+# Cotterman coefficients: the probability that a pair shares 0, 1 or 2 alleles
+# identical by descent at a locus. half_sibs and avuncular are identical here,
+# which is precisely why they are merged for this comparison.
+IBD_COEFFICIENTS = {
+    "parent_child":  (0.0,  1.0,  0.0),
+    "full_sibs":     (0.25, 0.50, 0.25),
+    "second_degree": (0.5,  0.5,  0.0),   # half_sibs and avuncular alike
+}
+COLLAPSE = {"half_sibs": "second_degree", "avuncular": "second_degree"}
+LR_CLASSES = ["full_sibs", "parent_child", "second_degree", "unrelated"]
+
+
+def _freq(locus, allele):
+    return max(FREQS.get(locus, {}).get(float(allele), 0.0), MIN_FREQ)
+
+
+def locus_lr(g1, g2, locus, relationship):
+    # P(genotypes | relationship) / P(genotypes | unrelated) at one locus.
+    a1, a2 = g1
+    b1, b2 = g2
+    if pd.isna(a1) or pd.isna(a2) or pd.isna(b1) or pd.isna(b2):
+        return None
+
+    a1, a2, b1, b2 = float(a1), float(a2), float(b1), float(b2)
+    k0, k1, k2 = IBD_COEFFICIENTS[relationship]
+
+    pb1, pb2 = _freq(locus, b1), _freq(locus, b2)
+    p_g2 = pb1 * pb1 if b1 == b2 else 2.0 * pb1 * pb2   # P(person 2's genotype)
+
+    # One allele shared by descent: it must match one of person 1's, and the
+    # other is drawn from the population.
+    def transmitted(x):
+        return 0.5 * ((a1 == x) + (a2 == x))
+
+    if b1 == b2:
+        t = 2.0 * transmitted(b1) * pb1
+    else:
+        t = transmitted(b1) * pb2 + transmitted(b2) * pb1
+    term1 = t / p_g2 if p_g2 > 0 else 0.0
+
+    # Both alleles shared by descent: the genotypes must be identical.
+    identical = 1.0 if sorted([a1, a2]) == sorted([b1, b2]) else 0.0
+    term2 = identical / p_g2 if p_g2 > 0 else 0.0
+
+    return k0 + k1 * term1 + k2 * term2
+
+
+def pair_log10_lr(row, relationship):
+    # Combined across loci, in log10: 24 loci routinely overflow a float.
+    # -inf means at least one locus is impossible under the hypothesis.
+    total = 0.0
+    for locus in locus_names:
+        value = locus_lr((row.get("%s_a_p1" % locus), row.get("%s_b_p1" % locus)),
+                         (row.get("%s_a_p2" % locus), row.get("%s_b_p2" % locus)),
+                         locus, relationship)
+        if value is None:
+            continue
+        if value <= 0:
+            return float("-inf")
+        total += np.log10(value)
+    return total
+
+
+def lr_classify(row):
+    # Turn the hypothesis test into a classifier: best-supported hypothesis,
+    # or unrelated when none of them beats that baseline.
+    scores = {rel: pair_log10_lr(row, rel) for rel in IBD_COEFFICIENTS}
+    best = max(scores, key=scores.get)
+    return ("unrelated" if scores[best] <= 0 else best), scores
+
+
+print("Likelihood ratio defined for:", ", ".join(IBD_COEFFICIENTS))
+''')
+
+code(r'''
+# ---- Score every test pair ----------------------------------------------
+lr_rows = []
+for _, row in df_test_raw.iterrows():
+    verdict, scores = lr_classify(row)
+    lr_rows.append({"truth": COLLAPSE.get(row["relationship_type"], row["relationship_type"]),
+                    "lr_pred": verdict, **scores})
+
+lr_df = pd.DataFrame(lr_rows)
+
+# The chosen model's predictions, collapsed the same way.
+model_pred_full = [CLASS_NAMES[i] for i in TEST_PRED[CHOSEN]]
+lr_df["model_pred"] = [COLLAPSE.get(p, p) for p in model_pred_full]
+
+print("Scored %d test pairs with both methods.\n" % len(lr_df))
+print("Median log10 LR under each hypothesis, by true relationship:")
+display(lr_df.groupby("truth")[list(IBD_COEFFICIENTS)].median().round(2))
+print("""
+Read down the diagonal: the hypothesis matching the truth should score highest.
+-inf means an exclusion - at least one locus is impossible under that
+hypothesis, which is how the LR rules out parent-child in one step.
+""")
+''')
+
+code(r'''
+# ---- Head to head --------------------------------------------------------
+from sklearn.metrics import accuracy_score, f1_score
+
+truth = lr_df["truth"]
+scores_table = []
+for label, pred in [(CHOSEN, lr_df["model_pred"]), ("Likelihood ratio", lr_df["lr_pred"])]:
+    scores_table.append({
+        "Method":     label,
+        "Accuracy":   accuracy_score(truth, pred),
+        "F1_weighted": f1_score(truth, pred, average="weighted", zero_division=0),
+        "F1_macro":   f1_score(truth, pred, average="macro", zero_division=0),
+    })
+head_to_head = pd.DataFrame(scores_table)
+display(head_to_head.round(4))
+
+print("\nPer-class F1:\n")
+per_class = pd.DataFrame({
+    CHOSEN: f1_score(truth, lr_df["model_pred"], average=None,
+                     labels=LR_CLASSES, zero_division=0),
+    "Likelihood ratio": f1_score(truth, lr_df["lr_pred"], average=None,
+                                 labels=LR_CLASSES, zero_division=0),
+}, index=LR_CLASSES)
+display(per_class.round(3))
+
+print("\nWhere each method puts its errors:\n")
+print("%s:" % CHOSEN)
+print(pd.crosstab(truth, lr_df["model_pred"]))
+print("\nLikelihood ratio:")
+print(pd.crosstab(truth, lr_df["lr_pred"]))
+''')
+
+code(r'''
+# ---- Is the difference real? --------------------------------------------
+model_ok = (lr_df["model_pred"] == truth).values
+lr_ok    = (lr_df["lr_pred"] == truth).values
+
+n10 = int(np.sum(model_ok & ~lr_ok))    # only the model got it right
+n01 = int(np.sum(~model_ok & lr_ok))    # only the LR got it right
+table = [[int(np.sum(model_ok & lr_ok)), n10],
+         [n01, int(np.sum(~model_ok & ~lr_ok))]]
+
+print("McNemar: %s vs the likelihood ratio on %d test pairs" % (CHOSEN, len(lr_df)))
+print("  both correct      :", table[0][0])
+print("  only the model    :", n10)
+print("  only the LR       :", n01)
+print("  both wrong        :", table[1][1])
+
+if n01 + n10 == 0:
+    print("\n  The two methods agree on every pair; no test possible.")
+else:
+    res = mcnemar(table, exact=True)
+    print("\n  p = %.4f" % res.pvalue)
+    print("  %s" % ("A real difference on this test set." if res.pvalue < 0.05
+                    else "No evidence of a real difference on this test set."))
+''')
+
+code(r'''
+# ---- One figure: where the two methods differ ---------------------------
+fig, axes = plt.subplots(1, 2, figsize=(13, 4.6))
+
+ax = axes[0]
+width = 0.38
+positions = np.arange(len(LR_CLASSES))
+ax.bar(positions - width / 2, per_class[CHOSEN], width, label=CHOSEN, color="#1f6fb2")
+ax.bar(positions + width / 2, per_class["Likelihood ratio"], width,
+       label="Likelihood ratio", color="#f2a900")
+ax.set_xticks(positions)
+ax.set_xticklabels(LR_CLASSES, rotation=20, ha="right")
+ax.set_ylabel("F1 (test set)")
+ax.set_ylim(0, 1.05)
+ax.set_title("Per-class F1: learned model vs classical LR", fontweight="bold")
+ax.legend(fontsize=9)
+
+# How separable are the classes on the LR scale alone?
+ax = axes[1]
+plot_df = lr_df.replace(-np.inf, np.nan)
+order = [c for c in LR_CLASSES if c in set(plot_df["truth"])]
+sns.boxplot(data=plot_df, x="truth", y="second_degree", order=order, ax=ax,
+            color="#cfe0ef")
+ax.axhline(0, color="#b00020", linestyle="--", linewidth=1)
+ax.set_xlabel("True relationship")
+ax.set_ylabel("log10 LR, second-degree hypothesis")
+ax.set_title("Second-degree LR by truth (0 = no support)", fontweight="bold")
+ax.tick_params(axis="x", rotation=20)
+
+plt.tight_layout()
+plt.savefig(os.path.join(OUT_DIR, "lr_benchmark.png"), dpi=150)
+plt.show()
+''')
+
+md(r'''
+### Reading this comparison honestly
+
+**What a win here does and does not mean.** The data is simulated from the same
+generative process the model was trained on, so the model is being scored on
+exactly the distribution it learned. The likelihood ratio has no such advantage
+- it was derived from population genetics decades before this dataset existed.
+A model that edges ahead on simulated data has not been shown to beat the LR on
+casework.
+
+**What the LR has that the models do not.** Allele rarity. The LR knows that
+two people sharing a one-in-a-thousand allele is far stronger evidence than
+sharing a common one; the 16 features in this notebook count sharing without
+weighting it. If the LR holds its own despite a frequency table estimated from
+a few hundred simulated pairs, that is a strong argument for adding
+frequency-weighted features to the model rather than for replacing the LR.
+
+**What the models have that the LR does not.** No stated hypothesis is needed,
+no frequency database, and a calibrated probability across all classes at once.
+In a screening context - ranking many candidate pairs before anyone states a
+hypothesis - that difference matters more than a point of accuracy.
+
+**Both fail in the same place.** Neither can separate half siblings from
+avuncular pairs, which is why this section merges them. That limit is in the
+evidence, not in either method.
+''')
+
 # =================================================== diagnostics for chosen
-md("## 17. Diagnostics for the selected model")
+md("## 18. Diagnostics for the selected model")
 
 code(r'''
 y_pred_best = TEST_PRED[CHOSEN]
@@ -1339,7 +1634,7 @@ separating these classes dependably needs more markers or linkage information.
 
 # ============================================================ explainability
 md(r'''
-## 18. Explainability
+## 19. Explainability
 
 SHAP values attribute each prediction to the individual features. For tree
 models the attribution is computed exactly; for other model families the
@@ -1465,7 +1760,7 @@ if shap_values is not None:
 ''')
 
 # ================================================================= artifacts
-md("## 19. Save artefacts")
+md("## 20. Save artefacts")
 
 code(r'''
 # Everything the downstream application needs to reproduce a prediction.
@@ -1512,7 +1807,7 @@ for f in sorted(os.listdir(OUT_DIR)):
 
 # ================================================================ conclusion
 md(r'''
-## 20. Conclusion and limitations
+## 21. Conclusion and limitations
 
 ### What was done
 
