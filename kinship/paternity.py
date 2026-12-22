@@ -300,57 +300,43 @@ def index_full_sib(locus: str, gen1: Genotype, gen2: Genotype,
 
 def index_half_sib(locus: str, gen1: Genotype, gen2: Genotype,
                    freqs: AlleleFrequencies) -> Optional[float]:
-    """Half sibship index, as written in the original notebook.
+    """Half sibship index: (parent-child index + 1) / 2.
 
-        PQ-PQ (same alleles) -> (p + q + 4pq) / (8pq)
-        P-P   (same homozygote) -> 2p / (1 + p)
-        P-PQ  (shared P)        -> (1 + 2p) / (4p)
-        PQ-PR (one shared)      -> (1 + 4p) / (8p)
-        PQ-RS (no shared)       -> 1/2
+    This is equation (2) of the paper, which gives the avuncular index that
+    form. The same expression is the half-sibling index, because the two
+    relationships have identical IBD coefficients (k0 = k1 = 1/2, k2 = 0) and
+    the per-locus likelihood ratio depends on the genotypes only through those
+    coefficients. Two relationships that are indistinguishable in principle
+    cannot have different indices.
 
-    Two of these do not agree with `index_avuncular`, which they should -
-    half siblings and avuncular pairs have identical IBD coefficients. See
-    FORMULA_NOTES.
+    The notebook wrote this branch out piecewise instead, and two of its five
+    cases disagreed with that identity:
+
+        P-P   (same homozygote)  2p / (1 + p)      should be (1/p + 1) / 2
+        PQ-PQ (same heterozygote) (p + q + 4pq) / (8pq)
+                                  should be (p + q + 6pq) / (8pq)
+
+    The first is the reciprocal of the right answer and the error is not
+    small. At p = 0.2 it returns 0.33 where the correct index is 3.0: a locus
+    where both people are homozygous for the same allele is positive evidence
+    of a shared parent, and the old formula recorded it as evidence against,
+    nine-fold in the wrong direction. Multiplied across 24 loci that is enough
+    to turn a true half-sibling pair into an apparent non-relationship.
+
+    Corrected against the paper's own equation. The original expressions are
+    kept in FORMULA_NOTES so the change is auditable.
     """
-    if gen1 is None or gen2 is None:
-        return None
-
-    shared = shared_alleles(gen1, gen2)
-    if not shared:
-        return 0.5
-
-    homo1, homo2 = is_homozygous(gen1), is_homozygous(gen2)
-    set1, set2 = set(gen1), set(gen2)
-
-    if homo1 and homo2 and gen1[0] == gen2[0]:
-        p = freqs.get(locus, gen1[0])
-        return None if not p else 2 * p / (1 + p)
-
-    if homo1 ^ homo2 and len(shared) == 1:
-        p = freqs.get(locus, next(iter(shared)))
-        return None if not p else (1 + 2 * p) / (4 * p)
-
-    if not homo1 and not homo2:
-        if set1 == set2:
-            a, b = sorted(set1)
-            p, q = freqs.get(locus, a), freqs.get(locus, b)
-            if not p or not q:
-                return None
-            return (p + q + 4 * p * q) / (8 * p * q)
-        if len(shared) == 1:
-            p = freqs.get(locus, next(iter(shared)))
-            return None if not p else (1 + 4 * p) / (8 * p)
-        return 0.5
-
-    return 0.5
+    return index_avuncular(locus, gen1, gen2, freqs)
 
 
 def index_avuncular(locus: str, gen1: Genotype, gen2: Genotype,
                     freqs: AlleleFrequencies) -> Optional[float]:
-    """Avuncular index: (parent-child index + 1) / 2.
+    """Avuncular index: (parent-child index + 1) / 2 - the paper's eq. (2).
 
-    This is the textbook form for a pair sharing one allele IBD half the
-    time (k0 = k1 = 1/2), which is also what a half-sibling pair is.
+    The textbook form for a pair sharing one allele IBD half the time
+    (k0 = k1 = 1/2), which is also what a half-sibling pair is. `index_half_sib`
+    therefore delegates here, and the two are equal at every locus by
+    construction rather than by coincidence.
     """
     pc = index_parent_child(locus, gen1, gen2, freqs)
     if pc is None:
@@ -536,32 +522,48 @@ def genotypes_from_frame(frame: pd.DataFrame, loci: Sequence[str],
 # --------------------------------------------------------------------------
 
 FORMULA_NOTES = """\
-Three of the sibling formulas above do not match the standard derivation
-LR = k0 + k1*X + k2*Y, where X is the parent-child index at that locus.
+One formula above has been corrected against the paper; one is still as the
+notebook wrote it. Both are recorded here so neither is a silent change.
 
-  Half siblings, P-P (same homozygote)
-      here       2p / (1 + p)
-      derivation (1 + p) / (2p)      - the reciprocal
+CORRECTED - half siblings
 
-  Half siblings, PQ-PQ (same alleles)
-      here       (p + q + 4pq) / (8pq)
-      derivation (p + q + 6pq) / (8pq)
+  The notebook wrote this index out piecewise, and two of its five cases
+  disagreed with equation (2) of the paper, AI = (PI + 1) / 2:
 
-  Full siblings, PQ-PQ (same alleles)
-      here       (1 + p + q + 2pq) / (8pq)
+      P-P (same homozygote)
+          notebook   2p / (1 + p)
+          eq. (2)    (1 + p) / (2p)       - the reciprocal
+
+      PQ-PQ (same alleles)
+          notebook   (p + q + 4pq) / (8pq)
+          eq. (2)    (p + q + 6pq) / (8pq)
+
+  Equation (2) gives the avuncular index, and the same expression is the
+  half-sibling index: the two relationships have identical IBD coefficients
+  (k0 = k1 = 1/2, k2 = 0), and a per-locus likelihood ratio depends on the
+  genotypes only through those coefficients. Two relationships that cannot
+  be told apart in principle cannot carry different indices.
+
+  The P-P case was not a rounding difference. At p = 0.2 the notebook's
+  formula returns 0.33 where the correct index is 3.0 - a locus where both
+  people are homozygous for the same allele is positive evidence of a shared
+  parent, and it was being scored as evidence against, nine-fold in the wrong
+  direction. Across 24 loci that is enough to turn a true half-sibling pair
+  into an apparent non-relationship.
+
+  index_half_sib now delegates to index_avuncular, so the two agree by
+  construction rather than by coincidence.
+
+STILL AS THE NOTEBOOK WROTE IT - full siblings, PQ-PQ (same alleles)
+
+      notebook   (1 + p + q + 2pq) / (8pq)
       derivation (1 + p + q + 4pq) / (8pq)
 
-The first matters most. Half siblings and avuncular pairs have identical IBD
-coefficients (k0 = k1 = 1/2, k2 = 0), so index_half_sib and index_avuncular
-must agree at every locus - and with 2p/(1+p) they do not. At a common
-allele (p = 0.3) the half-sibling formula returns 0.46, i.e. evidence
-*against* the relationship, where the avuncular formula returns 2.17 in
-favour of it.
-
-These are reproduced as the research wrote them rather than corrected, so
-the app matches the notebook. tests/test_paternity.py pins each case, and
-test_half_sib_and_avuncular_disagree_as_the_notebook_wrote_them documents
-the divergence so it cannot change unnoticed.
+  The paper states only that the full-sibship index "follows the same
+  piecewise structure ... with sibship-specific coefficients" and prints no
+  expression, so unlike the half-sibling case there is no published equation
+  to check this against. It is left as the research wrote it and pinned by a
+  test, pending a decision.
 """
 
 

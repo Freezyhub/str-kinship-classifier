@@ -168,37 +168,47 @@ def test_avuncular_on_an_excluded_locus_is_one_half(freqs):
     assert P.index_avuncular("TEST", gen1, gen2, freqs) == 0.5
 
 
-def test_half_sib_and_avuncular_disagree_as_the_notebook_wrote_them(freqs):
-    """Half siblings and avuncular pairs share identical IBD coefficients,
-    so these two functions ought to agree at every locus. In the research's
-    formulas they do not, in two of the five genotype patterns.
-
-    This test does not assert which is right. It pins the divergence so it
-    cannot disappear or widen without somebody deciding to change it. See
-    paternity.FORMULA_NOTES.
+def test_half_sib_and_avuncular_agree_at_every_pattern(freqs):
+    """Half siblings and avuncular pairs share identical IBD coefficients
+    (k0 = k1 = 1/2, k2 = 0), so the per-locus index must be the same for
+    both. The notebook's piecewise half-sibling formula broke this at two
+    of the five genotype patterns; it was corrected against equation (2) of
+    the paper. See paternity.FORMULA_NOTES.
     """
-    gen = P.normalize_genotype("11", "11")          # P-P, same homozygote
-    half = P.index_half_sib("TEST", gen, gen, freqs)
-    avuncular = P.index_avuncular("TEST", gen, gen, freqs)
-
-    p = 0.25
-    assert half == pytest.approx(2 * p / (1 + p))    # the notebook's formula
-    assert avuncular == pytest.approx((1 / p + 1) / 2)
-    assert half < 1 < avuncular                      # they point opposite ways
-
-
-def test_half_sib_and_avuncular_agree_where_the_formulas_coincide(freqs):
-    """Three of the five patterns do match, which is why the divergence is
-    easy to miss."""
-    gen1 = P.normalize_genotype("11", "12")
-    gen2 = P.normalize_genotype("11", "13")
-    assert P.index_half_sib("TEST", gen1, gen2, freqs) == pytest.approx(
-        P.index_avuncular("TEST", gen1, gen2, freqs))
+    patterns = [
+        (("11", "11"), ("11", "11")),   # P-P, same homozygote
+        (("11", "11"), ("11", "12")),   # P-PQ
+        (("11", "12"), ("11", "12")),   # PQ-PQ, same alleles
+        (("11", "12"), ("11", "13")),   # PQ-PR, one shared
+        (("11", "12"), ("13", "14")),   # PQ-RS, none shared
+    ]
+    for first, second in patterns:
+        gen1 = P.normalize_genotype(*first)
+        gen2 = P.normalize_genotype(*second)
+        half = P.index_half_sib("TEST", gen1, gen2, freqs)
+        avuncular = P.index_avuncular("TEST", gen1, gen2, freqs)
+        assert half == pytest.approx(avuncular), (first, second)
 
 
-# --------------------------------------------------------------------------
-# Combined index
-# --------------------------------------------------------------------------
+def test_the_corrected_half_sib_index_follows_equation_two(freqs):
+    """AI = (PI + 1) / 2, the paper's eq. (2)."""
+    for first, second in [(("11", "11"), ("11", "11")),
+                          (("11", "12"), ("11", "12")),
+                          (("11", "12"), ("13", "14"))]:
+        gen1 = P.normalize_genotype(*first)
+        gen2 = P.normalize_genotype(*second)
+        parentage = P.index_parent_child("TEST", gen1, gen2, freqs)
+        assert P.index_half_sib("TEST", gen1, gen2, freqs) == \
+            pytest.approx((parentage + 1) / 2)
+
+
+def test_sharing_a_rare_homozygote_supports_half_sibship(freqs):
+    """The case the old formula inverted. Both people homozygous for the
+    same allele is evidence of a shared parent, so the index must exceed 1
+    for any allele rarer than about one in three."""
+    gen = P.normalize_genotype("11", "11")          # frequency 0.25
+    assert P.index_half_sib("TEST", gen, gen, freqs) == pytest.approx(2.5)
+
 
 def _genotypes(pairs):
     return {locus: (P.normalize_genotype(*a), P.normalize_genotype(*b))
