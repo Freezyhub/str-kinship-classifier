@@ -378,3 +378,16 @@ def test_a_probability_beyond_double_precision_is_reported_as_a_bound():
     """1 - p underflows to 0 here. Saying '> 99.99...' is honest; saying
     '100%' is not."""
     assert P.format_probability(1.0).startswith(">")
+
+
+def test_alleles_are_ordered_by_repeat_number_not_alphabetically():
+    """Sorting as text puts 6 after 11, which misprints the genotype on the
+    report and makes the same pair look different depending on typing
+    order."""
+    assert P.normalize_genotype("11", "6") == ("6", "11")
+    assert P.normalize_genotype("6", "11") == ("6", "11")
+    assert P.normalize_genotype("9.3", "10") == ("9.3", "10")
+
+
+def test_a_non_numeric_allele_still_sorts_without_crashing():
+    assert P.normalize_genotype("X", "12") == ("12", "X")

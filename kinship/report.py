@@ -152,15 +152,43 @@ def summary_rows(result: P.CombinedIndex,
 
 
 def locus_rows(result: P.CombinedIndex) -> pd.DataFrame:
-    """The per-locus table: allele calls, then the index on the right."""
-    frame = result.table.copy()
-    frame["Index"] = [
-        "" if status == "not typed" else
-        ("NA" if value is None or pd.isna(value) else "%.4f" % value)
-        for value, status in zip(frame["Index"], frame["Status"])
-    ]
-    frame = frame.rename(columns={"P1": "Person 1", "P2": "Person 2"})
-    return frame[["Locus", "Person 1", "Person 2", "Index"]]
+    """The per-locus table: each allele in its own cell, index on the right.
+
+    A commercial report prints the two allele calls side by side in their
+    own columns rather than as "13, 15" in one cell, because an analyst
+    reads down a column to compare a locus between two people.
+    """
+    rows = []
+    for _, row in result.table.iterrows():
+        value, status = row["Index"], row["Status"]
+        if status == "not typed":
+            index_text = ""
+        elif value is None or pd.isna(value):
+            index_text = "NA"
+        else:
+            index_text = "%.4f" % value
+
+        a1, a2 = _alleles(row["P1"])
+        b1, b2 = _alleles(row["P2"])
+        rows.append({
+            "Locus": row["Locus"],
+            "P1 Allele 1": a1, "P1 Allele 2": a2,
+            "P2 Allele 1": b1, "P2 Allele 2": b2,
+            "Index": index_text,
+        })
+    return pd.DataFrame(rows, columns=[
+        "Locus", "P1 Allele 1", "P1 Allele 2", "P2 Allele 1", "P2 Allele 2",
+        "Index"])
+
+
+def _alleles(text: str) -> tuple:
+    """Split a stored "13, 15" genotype back into its two allele calls."""
+    if not text:
+        return "", ""
+    parts = [part.strip() for part in str(text).split(",")]
+    if len(parts) == 1:
+        return parts[0], parts[0]
+    return parts[0], parts[1]
 
 
 def render_html(result: P.CombinedIndex,
@@ -175,21 +203,26 @@ def render_html(result: P.CombinedIndex,
     def esc(value) -> str:
         return html.escape(str(value)) if value not in (None, "") else "&mdash;"
 
-    header_cells = "".join(
-        "<div class='party'><div class='party-role'>%s</div>"
-        "<div class='party-name'>%s</div></div>" % (role, esc(name))
-        for role, name in (
-            ("Person 1", case.get("person1")),
-            ("Person 2", case.get("person2")),
-        )
-    )
-
     rows = "".join(
         "<tr><td class='locus'>%s</td><td>%s</td><td>%s</td>"
-        "<td class='idx'>%s</td></tr>"
-        % (esc(r["Locus"]), esc(r["Person 1"]), esc(r["Person 2"]),
-           html.escape(r["Index"]) if r["Index"] else "")
+        "<td>%s</td><td>%s</td><td class='idx'>%s</td></tr>"
+        % (esc(r["Locus"]),
+           html.escape(r["P1 Allele 1"]), html.escape(r["P1 Allele 2"]),
+           html.escape(r["P2 Allele 1"]), html.escape(r["P2 Allele 2"]),
+           html.escape(r["Index"]))
         for _, r in locus_rows(result).iterrows()
+    )
+
+    # The combined index and the probability close the same table they were
+    # computed from, rather than floating beside it as separate panels.
+    index_value = ("&mdash;" if result.combined is None
+                   else html.escape("%.6g" % result.combined))
+    totals = (
+        "<tr class='total'><td colspan='5'>%s</td><td class='idx'>%s</td></tr>"
+        "<tr class='total'><td colspan='5'>Probability of relatedness</td>"
+        "<td class='idx'>%s</td></tr>"
+        % (html.escape("%s (%s)" % (long_name, short)), index_value,
+           html.escape(P.format_probability(result.probability, cap=4)))
     )
 
     summary = "".join(
@@ -199,56 +232,61 @@ def render_html(result: P.CombinedIndex,
 
     paragraphs = "".join("<p>%s</p>" % text for text in interpretation(result))
 
-    verdict_class = "excluded" if result.is_exclusion else (
-        "supported" if (result.combined or 0) > 1 else "neutral")
-
     return TEMPLATE % {
         "date": report_date.strftime("%d %B %Y"),
         "case_number": esc(case.get("number")),
-        "parties": header_cells,
+        "person1": esc(case.get("person1")),
+        "person2": esc(case.get("person2")),
+        "relationship": html.escape(result.relationship),
         "rows": rows,
+        "totals": totals,
         "summary": summary,
         "paragraphs": paragraphs,
-        "index_label": html.escape("%s (%s)" % (long_name, short)),
-        "index_value": "&mdash;" if result.combined is None else "%.6g" % result.combined,
-        "probability": html.escape(P.format_probability(result.probability, cap=4)),
-        "verdict": verdict_class,
+        "verdict": "excluded" if result.is_exclusion else "included",
     }
 
 
 TEMPLATE = """
-<div class="report">
+<div class="report %(verdict)s">
   <div class="report-head">
     <div>
       <div class="report-title">DNA Relationship Analysis</div>
       <div class="report-sub">Research prototype &middot; simulated data</div>
     </div>
     <div class="report-meta">
-      <div>Report date: %(date)s</div>
-      <div>Case: %(case_number)s</div>
+      <div><span>Report date</span> %(date)s</div>
+      <div><span>Case</span> %(case_number)s</div>
     </div>
   </div>
 
-  <div class="parties">%(parties)s</div>
+  <table class="case">
+    <tr>
+      <th>Person 1</th><th>Person 2</th><th>Alleged relationship</th>
+    </tr>
+    <tr>
+      <td>%(person1)s</td><td>%(person2)s</td><td>%(relationship)s</td>
+    </tr>
+  </table>
 
   <table class="loci">
     <thead>
-      <tr><th>Locus</th><th>Person 1</th><th>Person 2</th><th class="idx">Index</th></tr>
+      <tr>
+        <th rowspan="2" class="locus-head">Locus</th>
+        <th colspan="2">Person 1 &middot; allele sizes</th>
+        <th colspan="2">Person 2 &middot; allele sizes</th>
+        <th rowspan="2" class="idx">Index</th>
+      </tr>
+      <tr>
+        <th class="sub">Allele 1</th><th class="sub">Allele 2</th>
+        <th class="sub">Allele 1</th><th class="sub">Allele 2</th>
+      </tr>
     </thead>
     <tbody>%(rows)s</tbody>
+    <tfoot>%(totals)s</tfoot>
   </table>
 
-  <div class="headline %(verdict)s">
-    <div><span class="headline-label">%(index_label)s</span>
-         <span class="headline-value">%(index_value)s</span></div>
-    <div><span class="headline-label">Probability of relatedness</span>
-         <span class="headline-value">%(probability)s</span></div>
-  </div>
-
-  <div class="interpretation">
-    <div class="section-title">Interpretation</div>
-    %(paragraphs)s
-  </div>
+  <div class="section-title">Interpretation</div>
+  <div class="interpretation">%(paragraphs)s</div>
 
   <table class="summary">%(summary)s</table>
 
@@ -257,54 +295,65 @@ TEMPLATE = """
     research prototype using simulated profiles and a population frequency
     table supplied for study. It is not issued by an accredited laboratory,
     has not been validated for forensic or legal use, and must not be relied
-    upon for any decision about a real relationship.
+    upon for any decision about a real relationship. The interpretation text
+    is generated from the computed values by a fixed template.
   </div>
 </div>
 """
 
 STYLE = """
 <style>
-.report { background:#fff; color:#15202b; border:1px solid #d8dee6;
-  border-radius:6px; padding:28px 32px; font-family:Georgia,'Times New Roman',serif;
-  max-width:860px; margin:0 auto; }
+.report { background:#fff; color:#15202b; border:1px solid #9aa5b1;
+  padding:26px 30px; font-family:Georgia,'Times New Roman',serif;
+  max-width:880px; margin:0 auto; }
 /* A report is read as a document, so it keeps a page-like measure rather
    than stretching to whatever width the browser happens to be. */
 .report-head { display:flex; justify-content:space-between; align-items:flex-start;
-  border-bottom:2px solid #15202b; padding-bottom:12px; margin-bottom:18px; }
-.report-title { font-size:1.55rem; font-weight:700; letter-spacing:.01em; }
-.report-sub { font-size:.78rem; color:#6b7785; text-transform:uppercase;
-  letter-spacing:.09em; margin-top:4px; }
-.report-meta { font-size:.82rem; color:#44505e; text-align:right; line-height:1.6; }
-.parties { display:flex; gap:14px; margin-bottom:20px; }
-.party { flex:1; border:1px solid #d8dee6; border-radius:4px; padding:10px 12px; }
-.party-role { font-size:.7rem; text-transform:uppercase; letter-spacing:.09em;
-  color:#6b7785; }
-.party-name { font-size:1rem; font-weight:600; margin-top:3px; }
-table.loci { width:100%; border-collapse:collapse; font-size:.86rem;
+  border-bottom:2px solid #15202b; padding-bottom:12px; margin-bottom:16px; }
+.report-title { font-size:1.5rem; font-weight:700; }
+.report-sub { font-size:.72rem; color:#6b7785; text-transform:uppercase;
+  letter-spacing:.1em; margin-top:4px; }
+.report-meta { font-size:.82rem; color:#15202b; text-align:right; line-height:1.7; }
+.report-meta span { color:#6b7785; text-transform:uppercase; font-size:.68rem;
+  letter-spacing:.08em; margin-right:6px; }
+
+.report table { width:100%; border-collapse:collapse;
   font-family:'Segoe UI',system-ui,sans-serif; }
-table.loci th { text-align:left; border-bottom:1.5px solid #15202b; padding:7px 10px;
-  font-size:.72rem; text-transform:uppercase; letter-spacing:.07em; color:#44505e; }
-table.loci td { padding:6px 10px; border-bottom:1px solid #eef1f4; }
-table.loci td.locus { font-weight:600; }
-table.loci th.idx, table.loci td.idx { text-align:right; font-variant-numeric:tabular-nums; }
-.headline { display:flex; gap:32px; flex-wrap:wrap; margin:22px 0 4px; padding:14px 18px;
-  border-radius:5px; background:#f4f7fa; border-left:4px solid #1f6fb2; }
-.headline.excluded { background:#fdf3f3; border-left-color:#b23b3b; }
-.headline.neutral { background:#fdf9f0; border-left-color:#f2a900; }
-.headline-label { display:block; font-size:.7rem; text-transform:uppercase;
-  letter-spacing:.08em; color:#6b7785; font-family:'Segoe UI',system-ui,sans-serif; }
-.headline-value { font-size:1.35rem; font-weight:700; font-variant-numeric:tabular-nums; }
-.section-title { font-size:.72rem; text-transform:uppercase; letter-spacing:.09em;
-  color:#6b7785; margin:22px 0 8px; font-family:'Segoe UI',system-ui,sans-serif; }
-.interpretation p { margin:0 0 10px; line-height:1.62; font-size:.93rem; }
-table.summary { width:100%; border-collapse:collapse; margin-top:14px;
-  font-size:.85rem; font-family:'Segoe UI',system-ui,sans-serif; }
-table.summary th { text-align:left; font-weight:500; color:#44505e; width:40%;
-  padding:5px 10px; border-bottom:1px solid #eef1f4; }
-table.summary td { padding:5px 10px; border-bottom:1px solid #eef1f4;
-  font-weight:600; font-variant-numeric:tabular-nums; }
-.disclaimer { margin-top:22px; padding:12px 14px; background:#fbfbfc;
-  border:1px solid #e4e8ed; border-radius:4px; font-size:.8rem; line-height:1.55;
+.report table th, .report table td { border:1px solid #9aa5b1; padding:6px 9px; }
+
+table.case { margin-bottom:16px; font-size:.86rem; }
+table.case th { background:#eef1f4; text-align:left; font-size:.68rem;
+  text-transform:uppercase; letter-spacing:.08em; color:#44505e; font-weight:600; }
+table.case td { font-weight:600; }
+
+table.loci { font-size:.84rem; }
+table.loci thead th { background:#eef1f4; text-align:center; font-size:.68rem;
+  text-transform:uppercase; letter-spacing:.07em; color:#44505e; font-weight:600; }
+table.loci thead th.locus-head, table.loci thead th.idx { vertical-align:middle; }
+table.loci thead th.sub { font-size:.64rem; font-weight:500; }
+table.loci td { text-align:center; font-variant-numeric:tabular-nums; }
+table.loci td.locus { text-align:left; font-weight:600; }
+table.loci td.idx { text-align:right; }
+table.loci tbody tr:nth-child(even) td { background:#fafbfc; }
+table.loci tfoot td { background:#eef1f4; font-weight:700; font-size:.88rem; }
+table.loci tfoot td:first-child { text-align:right; text-transform:uppercase;
+  font-size:.7rem; letter-spacing:.07em; color:#44505e; }
+.report.excluded table.loci tfoot td { background:#fbeceb; }
+
+.section-title { font-size:.68rem; text-transform:uppercase; letter-spacing:.1em;
+  color:#44505e; margin:20px 0 7px; font-family:'Segoe UI',system-ui,sans-serif;
+  font-weight:600; }
+.interpretation { border:1px solid #9aa5b1; padding:14px 16px; }
+.interpretation p { margin:0 0 10px; line-height:1.6; font-size:.92rem; }
+.interpretation p:last-child { margin-bottom:0; }
+
+table.summary { margin-top:16px; font-size:.84rem; }
+table.summary th { text-align:left; font-weight:500; color:#44505e; width:42%;
+  background:#fafbfc; }
+table.summary td { font-weight:600; font-variant-numeric:tabular-nums; }
+
+.disclaimer { margin-top:18px; padding:11px 14px; background:#fafbfc;
+  border:1px solid #9aa5b1; font-size:.78rem; line-height:1.55;
   color:#44505e; font-family:'Segoe UI',system-ui,sans-serif; }
 </style>
 """
@@ -318,5 +367,5 @@ def standalone_document(result: P.CombinedIndex, case=None, prediction=None,
             "<title>DNA Relationship Analysis</title>%s"
             "<style>body{background:#eef1f4;margin:0;padding:28px;}"
             "@media print{body{background:#fff;padding:0;}"
-            ".report{border:none;padding:0;}}</style></head>"
+            ".report{border:none;padding:0;max-width:none;}}</style></head>"
             "<body>%s</body></html>" % (STYLE, body))

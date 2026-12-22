@@ -148,9 +148,38 @@ def test_a_parent_child_result_carries_no_such_note(freqs):
 # --------------------------------------------------------------------------
 
 def test_the_locus_table_puts_the_index_on_the_right(freqs):
+    """Each allele gets its own column, as a laboratory report prints them,
+    and the index closes the row."""
     result = _result([("TEST", ("11", "11"), ("11", "11"))], freqs=freqs)
     frame = R.locus_rows(result)
-    assert list(frame.columns) == ["Locus", "Person 1", "Person 2", "Index"]
+    assert list(frame.columns) == [
+        "Locus", "P1 Allele 1", "P1 Allele 2", "P2 Allele 1", "P2 Allele 2",
+        "Index"]
+
+
+def test_each_allele_lands_in_its_own_cell(freqs):
+    result = _result([("TEST", ("11", "12"), ("10", "11"))], freqs=freqs)
+    row = R.locus_rows(result).iloc[0]
+    assert (row["P1 Allele 1"], row["P1 Allele 2"]) == ("11", "12")
+    assert (row["P2 Allele 1"], row["P2 Allele 2"]) == ("10", "11")
+
+
+def test_a_homozygous_locus_shows_the_allele_in_both_cells(freqs):
+    """Printing one allele and leaving the other blank would read as a
+    half-typed locus rather than a homozygote."""
+    result = _result([("TEST", ("11", "11"), ("11", "11"))], freqs=freqs)
+    row = R.locus_rows(result).iloc[0]
+    assert (row["P1 Allele 1"], row["P1 Allele 2"]) == ("11", "11")
+
+
+def test_the_combined_index_closes_the_locus_table(freqs):
+    """The index and the probability belong to the table they came from,
+    not to a floating panel beside it."""
+    result = _result([("TEST", ("11", "11"), ("11", "11"))], freqs=freqs)
+    html = R.render_html(result)
+    assert "<tfoot>" in html
+    assert "Combined Paternity Index (CPI)" in html
+    assert "Probability of relatedness" in html
 
 
 def test_an_untyped_locus_shows_an_empty_index_not_a_zero(freqs):

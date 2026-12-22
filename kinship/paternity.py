@@ -141,7 +141,21 @@ def normalize_genotype(allele_a, allele_b) -> Genotype:
     b = _clean(allele_b)
     if a is None or b is None:
         return None
-    return tuple(sorted([a, b]))  # type: ignore[return-value]
+    return tuple(sorted([a, b], key=_allele_sort_key))  # type: ignore[return-value]
+
+
+def _allele_sort_key(allele: str):
+    """Order alleles by repeat number, not alphabetically.
+
+    Sorting '6' and '11' as text puts 6 after 11, which is wrong on a
+    report and makes two identical genotypes look different depending on
+    which allele was typed first. Anything non-numeric sorts after the
+    numbers, by its own text.
+    """
+    try:
+        return (0, float(allele), "")
+    except ValueError:
+        return (1, 0.0, allele)
 
 
 def _clean(value) -> Optional[str]:
