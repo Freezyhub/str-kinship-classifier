@@ -71,6 +71,11 @@ class AlleleFrequencies:
 
     def __init__(self, frame: pd.DataFrame):
         frame = frame.copy()
+        # Published frequency tables often put a blank line between loci.
+        # Those rows carry no allele, and a NaN allele with a NaN frequency
+        # would otherwise enter the lookup as a real entry.
+        frame = frame.dropna(subset=["Loci", "Allele", "Frequency"], how="any")
+        frame = frame[frame["Loci"].astype(str).str.strip() != ""]
         frame["Locus"] = frame["Loci"].astype(str).str.strip()
         frame["Allele_str"] = frame["Allele"].astype(str).str.strip()
         frame["Allele_num"] = pd.to_numeric(frame["Allele"], errors="coerce")

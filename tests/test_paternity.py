@@ -391,3 +391,50 @@ def test_alleles_are_ordered_by_repeat_number_not_alphabetically():
 
 def test_a_non_numeric_allele_still_sorts_without_crashing():
     assert P.normalize_genotype("X", "12") == ("12", "X")
+
+
+# --------------------------------------------------------------------------
+# Provenance of the shipped frequency table
+# --------------------------------------------------------------------------
+
+def test_blank_separator_rows_are_not_read_as_alleles():
+    """The supplied Population_frequency.csv puts an empty row between
+    loci. Read naively those become an allele with no frequency."""
+    freqs = P.AlleleFrequencies(pd.DataFrame({
+        "Loci": ["TEST", None, "TEST"],
+        "Allele": ["10", None, "11"],
+        "Frequency": [0.6, None, 0.4],
+    }))
+    assert freqs.get("TEST", "10") == 0.6
+    assert len(freqs.frame) == 2
+
+
+def test_the_shipped_table_matches_the_supplied_source_file():
+    """data/population_frequencies.csv was parsed from the frequency
+    document, while data/source/Population_frequency.csv is the file the
+    research itself used. If the two ever disagree, every index computed
+    by this app is drawn from a different population than the study's.
+    """
+    import os
+
+    source_path = os.path.join("data", "source", "Population_frequency.csv")
+    if not os.path.exists(source_path):
+        pytest.skip("source frequency file not present")
+
+    source = pd.read_csv(source_path).dropna(subset=["Loci", "Allele", "Frequency"])
+    source["Loci"] = source["Loci"].astype(str).str.strip()
+    source["Allele"] = source["Allele"].astype(str).str.strip()
+    shipped = pd.read_csv(os.path.join("data", "population_frequencies.csv"))
+    shipped["Loci"] = shipped["Loci"].astype(str).str.strip()
+    shipped["Allele"] = shipped["Allele"].astype(str).str.strip()
+
+    a = source.set_index(["Loci", "Allele"])["Frequency"]
+    b = shipped.set_index(["Loci", "Allele"])["Frequency"]
+
+    missing = a.index.difference(b.index)
+    assert list(missing) == [], "alleles in the source but not shipped: %s" % list(missing)
+
+    # The source is rounded to four decimals; the shipped table keeps full
+    # precision, so they may differ by half a unit in the last place.
+    worst = (a[a.index] - b[a.index]).abs().max()
+    assert worst <= 5e-5, "frequencies disagree beyond rounding: %g" % worst
