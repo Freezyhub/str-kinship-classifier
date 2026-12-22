@@ -168,3 +168,63 @@ def shap_ranking(features: Sequence[Tuple[str, str, float]],
     figure.update_xaxes(visible=False, range=[0, 1.06])
     figure.update_yaxes(title=None, tickfont=dict(color=ink), showgrid=False)
     return figure
+
+
+RELATIONSHIP_LABELS = {
+    "parent_child": "Parent-child",
+    "full_sibs": "Full siblings",
+    "second_degree": "Second degree",
+    "unrelated": "Unrelated",
+}
+
+
+def correction_effect(frame, dark: bool = False) -> go.Figure:
+    """Likelihood-ratio accuracy per class, before and after the arithmetic
+    was corrected.
+
+    A dot plot again, and for the same reason: the interesting movement is
+    8.5 points inside a 0.72-0.98 band, which eight bars from zero would
+    flatten into near-identical rectangles.
+    """
+    data = frame.iloc[::-1]
+    blue = BLUE_DARK if dark else BLUE
+    orange = ORANGE_DARK if dark else ORANGE
+    ink = "#efefef" if dark else INK
+    soft = "#9c9c9c" if dark else INK_SOFT
+    grid = "#3a3f45" if dark else GRID
+    surface = "#1b1f24" if dark else "#ffffff"
+    names = [RELATIONSHIP_LABELS.get(name, name)
+             for name in data["Relationship"]]
+
+    figure = go.Figure()
+    for name, before, after in zip(names, data["Accuracy before"],
+                                   data["Accuracy after"]):
+        figure.add_shape(type="line", y0=name, y1=name,
+                         x0=min(before, after), x1=max(before, after),
+                         line=dict(color=grid, width=2), layer="below")
+    figure.add_trace(go.Scatter(
+        x=data["Accuracy before"], y=names, mode="markers",
+        name="Notebook's formulas",
+        marker=dict(size=11, color=orange,
+                    line=dict(width=2, color=surface)),
+        hovertemplate="%{y}<br>Before %{x:.3f}<extra></extra>"))
+    figure.add_trace(go.Scatter(
+        x=data["Accuracy after"], y=names, mode="markers+text",
+        name="Corrected",
+        marker=dict(size=11, color=blue, line=dict(width=2, color=surface)),
+        text=["%.3f" % value for value in data["Accuracy after"]],
+        textposition="middle right", textfont=dict(size=11, color=ink),
+        hovertemplate="%{y}<br>After %{x:.3f}<extra></extra>"))
+
+    figure.update_layout(
+        template="simple_white", height=300,
+        margin=dict(l=10, r=70, t=34, b=10),
+        legend=dict(orientation="h", y=1.22, x=0, font=dict(color=ink)),
+        paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+        font=dict(color=ink),
+    )
+    figure.update_xaxes(range=[0.65, 1.04], gridcolor=grid, title=None,
+                        tickformat=".2f", tickfont=dict(color=soft),
+                        zeroline=False)
+    figure.update_yaxes(title=None, tickfont=dict(color=ink), showgrid=False)
+    return figure

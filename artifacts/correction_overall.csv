@@ -1,0 +1,3 @@
+Set,Pairs,Changed,Changed share,Accuracy before,Accuracy after,Wrong to right,Right to wrong
+Held-out test set,160,9,0.05625,0.8625,0.89375,7,2
+All pairs,800,37,0.04625,0.87375,0.8975,27,8

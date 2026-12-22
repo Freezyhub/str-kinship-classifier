@@ -1,0 +1,5 @@
+Relationship,Pairs,Accuracy before,Accuracy after
+parent_child,160,0.975,0.96875
+full_sibs,160,0.96875,0.95625
+second_degree,320,0.834375,0.91875
+unrelated,160,0.75625,0.725

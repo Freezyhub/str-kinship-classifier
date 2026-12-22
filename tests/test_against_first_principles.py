@@ -163,3 +163,69 @@ def test_only_a_parent_child_pair_can_be_excluded_by_one_locus():
     assert P.index_parent_child("L", gen1, gen2, TABLE) == 0.0
     assert P.index_full_sib("L", gen1, gen2, TABLE) == 0.25
     assert P.index_half_sib("L", gen1, gen2, TABLE) == 0.5
+
+
+# --------------------------------------------------------------------------
+# The superseded formulas, kept only for measurement
+# --------------------------------------------------------------------------
+
+def _superseded():
+    import os
+    import sys
+
+    scripts = os.path.join(os.path.dirname(os.path.dirname(
+        os.path.abspath(__file__))), "scripts")
+    if scripts not in sys.path:
+        sys.path.insert(0, scripts)
+    import superseded_formulas
+
+    return superseded_formulas
+
+
+def test_the_superseded_formulas_are_the_ones_we_think_they_are():
+    """scripts/measure_correction.py quotes figures on the strength of this
+    file being the notebook's arithmetic. If it silently became a copy of the
+    corrected version, the measurement would report no change and nobody
+    would notice."""
+    old = _superseded()
+    gen = P.normalize_genotype("A", "B")
+
+    # Parent-child, PQ vs PQ: the notebook's value is 1/2 above the index.
+    assert old.parent_child("L", gen, gen, TABLE) == pytest.approx(
+        P.index_parent_child("L", gen, gen, TABLE) + 0.5)
+
+    # Half siblings, P vs P: the notebook's value is the reciprocal.
+    homozygote = P.normalize_genotype("A", "A")
+    p = FREQUENCIES["A"]
+    assert old.half_sib("L", homozygote, homozygote, TABLE) == pytest.approx(
+        2 * p / (1 + p))
+    assert P.index_half_sib("L", homozygote, homozygote, TABLE) == \
+        pytest.approx((1 + p) / (2 * p))
+
+
+def test_the_superseded_formulas_are_not_imported_by_the_app():
+    """They must never reach a report. Nothing under kinship/ may import
+    them."""
+    import os
+
+    package = os.path.join(os.path.dirname(os.path.dirname(
+        os.path.abspath(__file__))), "kinship")
+    for name in os.listdir(package):
+        if name.endswith(".py"):
+            with open(os.path.join(package, name), encoding="utf-8") as handle:
+                assert "superseded_formulas" not in handle.read(), name
+
+
+def test_the_full_sibling_formulas_were_never_changed():
+    """The one function the corrections did not touch. If a future edit
+    'fixes' it, this fails and sends the reader back to first principles."""
+    old = _superseded()
+    import itertools
+
+    alleles = sorted(FREQUENCIES)
+    for pair in itertools.combinations_with_replacement(alleles, 2):
+        for other in itertools.combinations_with_replacement(alleles, 2):
+            gen1 = P.normalize_genotype(*pair)
+            gen2 = P.normalize_genotype(*other)
+            assert old.full_sib("L", gen1, gen2, TABLE) == pytest.approx(
+                P.index_full_sib("L", gen1, gen2, TABLE))

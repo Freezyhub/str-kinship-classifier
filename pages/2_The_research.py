@@ -28,6 +28,18 @@ summary, methodology, architecture, results, rebuilt, limits = st.tabs(
      "Reproduced here", "Limitations"])
 
 
+@st.cache_data(show_spinner=False)
+def _load_csv(name):
+    """A measurement written into artifacts/ by a script, or None if the
+    script has not been run."""
+    import os
+
+    from kinship import model_io
+
+    path = os.path.join(model_io.ARTIFACT_DIR, name)
+    return pd.read_csv(path) if os.path.exists(path) else None
+
+
 def two_column_table(rows, left="", right="  "):
     frame = pd.DataFrame(rows, columns=[left, right])
     st.table(frame.set_index(left))
@@ -238,6 +250,11 @@ with results:
 
     st.markdown("#### Against the likelihood ratio")
     st.markdown(RS.LR_FINDING)
+    st.caption(
+        "Rebuilding that benchmark turned up two errors in the per-locus "
+        "index formulas. What correcting them changes is measured in the "
+        "**Reproduced here** tab; it does not alter the finding above."
+    )
 
     st.markdown("#### Report drafting")
     st.markdown(
@@ -295,6 +312,71 @@ with rebuilt:
             with st.expander("All models rebuilt here"):
                 st.dataframe(bundle.results, hide_index=True,
                              use_container_width=True)
+
+    # -----------------------------------------------------------------
+    # What correcting the index arithmetic changed
+    # -----------------------------------------------------------------
+    overall = _load_csv("correction_overall.csv")
+    by_class = _load_csv("correction_by_class.csv")
+    moves = _load_csv("correction_moves.csv")
+
+    if overall is not None and by_class is not None:
+        st.markdown("---")
+        st.markdown("#### What correcting the index arithmetic changed")
+        st.markdown(
+            "Porting the per-locus formulas out of the notebook turned up two "
+            "errors: the parent-child index at PQ vs PQ was exactly 1/2 too "
+            "large, and the half-sibling index at P vs P was the reciprocal "
+            "of the right answer. Both are corrected, and both are recorded "
+            "in `kinship.paternity.FORMULA_NOTES`."
+        )
+        st.markdown(
+            "The study's benchmark compares the **favoured** hypothesis with "
+            "the model's prediction, so what matters is not whether the "
+            "indices moved - they did - but whether the ordering of the "
+            "hypotheses moved with them. Scoring the same pairs both ways:"
+        )
+
+        row = overall[overall["Set"] == "All pairs"].iloc[0]
+        st.html(G.tiles([
+            ("%.1f%%" % (100 * row["Changed share"]),
+             "Pairs that changed", "%d of %d" % (row["Changed"], row["Pairs"])),
+            ("%.3f" % row["Accuracy before"], "LR accuracy before",
+             "notebook's formulas"),
+            ("%.3f" % row["Accuracy after"], "LR accuracy after",
+             "corrected"),
+            ("%d / %d" % (row["Wrong to right"], row["Right to wrong"]),
+             "Wrong to right / back", "of the pairs that changed"),
+        ]))
+        st.markdown("")
+        st.markdown(
+            "So about 95%% of pairs are unaffected, and the study's "
+            "qualitative finding - strong concordance between the two "
+            "approaches - holds either way. The movement is concentrated "
+            "almost entirely in one class."
+        )
+
+        st.plotly_chart(G.correction_effect(by_class),
+                        use_container_width=True)
+        st.caption(
+            "Axis clipped at 0.65. Second-degree recognition improves by 8.5 "
+            "points, which is where the half-sibling error was doing its "
+            "damage: a suppressed second-degree score let the full-sibling "
+            "hypothesis win pairs it should have lost."
+        )
+
+        if moves is not None and len(moves):
+            with st.expander("Where the favoured hypothesis moved"):
+                st.dataframe(moves, hide_index=True,
+                             use_container_width=True)
+
+        st.info(
+            "These are profiles simulated here, under this frequency table "
+            "and this simulator's assumptions - not a rerun of the study's "
+            "own 800 pairs. The direction and rough magnitude carry over; "
+            "the exact figures do not. Regenerate them with "
+            "`python scripts/measure_correction.py`.",
+            icon="\N{INFORMATION SOURCE}")
 
 # ---------------------------------------------------------------------------
 with limits:
