@@ -245,6 +245,10 @@ def render_html(result: P.CombinedIndex,
         "person1": esc(case.get("person1")),
         "person2": esc(case.get("person2")),
         "relationship": html.escape(result.relationship),
+        # Which population the allele frequencies came from changes every
+        # index on the page, so the report names it rather than leaving the
+        # reader to assume.
+        "population": esc(case.get("population") or P.SHIPPED_TABLE_NAME),
         "rows": rows,
         "totals": totals,
         "summary": summary_table,
@@ -262,9 +266,11 @@ TEMPLATE = """
   <table class="case">
     <tr>
       <th>Person 1</th><th>Person 2</th><th>Alleged relationship</th>
+      <th>Population data</th>
     </tr>
     <tr>
       <td>%(person1)s</td><td>%(person2)s</td><td>%(relationship)s</td>
+      <td>%(population)s</td>
     </tr>
   </table>
 

@@ -438,3 +438,90 @@ def test_the_shipped_table_matches_the_supplied_source_file():
     # precision, so they may differ by half a unit in the last place.
     worst = (a[a.index] - b[a.index]).abs().max()
     assert worst <= 5e-5, "frequencies disagree beyond rounding: %g" % worst
+
+
+# --------------------------------------------------------------------------
+# Checking a frequency table before it is trusted
+# --------------------------------------------------------------------------
+
+def _table(rows):
+    return pd.DataFrame(rows, columns=["Loci", "Allele", "Frequency"])
+
+
+def test_a_table_missing_a_column_is_refused():
+    frame = pd.DataFrame({"Loci": ["A"], "Allele": ["1"]})
+    errors, _ = P.inspect_frequency_table(frame)
+    assert errors and "Frequency" in errors[0]
+
+
+def test_a_table_with_no_usable_rows_is_refused():
+    errors, _ = P.inspect_frequency_table(_table([[None, None, None]]))
+    assert errors
+
+
+def test_a_non_numeric_frequency_is_refused():
+    """Scoring would turn it into NaN and silently drop the locus."""
+    errors, _ = P.inspect_frequency_table(_table([["A", "1", "many"]]))
+    assert errors and "not a number" in errors[0]
+
+
+def test_a_zero_frequency_is_refused():
+    """1/p is the index. A zero frequency is a division by zero dressed up
+    as data."""
+    errors, _ = P.inspect_frequency_table(_table([["A", "1", 0.0]]))
+    assert errors
+
+
+def test_a_frequency_above_one_is_refused():
+    errors, _ = P.inspect_frequency_table(_table([["A", "1", 1.4]]))
+    assert errors
+
+
+def test_a_good_table_passes_without_complaint():
+    errors, warnings = P.inspect_frequency_table(
+        _table([["A", "1", 0.5], ["A", "2", 0.5]]), loci=["A"])
+    assert errors == [] and warnings == []
+
+
+def test_frequencies_that_do_not_sum_to_one_are_flagged():
+    """Not fatal, but it biases every index drawn from that locus."""
+    _, warnings = P.inspect_frequency_table(
+        _table([["A", "1", 0.3], ["A", "2", 0.3]]))
+    assert any("sum to 1" in w for w in warnings)
+
+
+def test_a_repeated_allele_is_flagged():
+    _, warnings = P.inspect_frequency_table(
+        _table([["A", "1", 0.5], ["A", "1", 0.5]]))
+    assert any("more than once" in w for w in warnings)
+
+
+def test_missing_panel_loci_are_flagged():
+    _, warnings = P.inspect_frequency_table(
+        _table([["A", "1", 0.5], ["A", "2", 0.5]]), loci=["A", "B"])
+    assert any("absent" in w for w in warnings)
+
+
+def test_summary_statistic_rows_do_not_trip_the_checks():
+    """Hobs and friends sit in the allele column of the source document;
+    they are not alleles and must not be counted as frequencies."""
+    errors, warnings = P.inspect_frequency_table(
+        _table([["A", "1", 0.5], ["A", "2", 0.5], ["A", "Hobs", 0.78]]),
+        loci=["A"])
+    assert errors == [] and warnings == []
+
+
+def test_the_supplied_source_file_passes_its_own_checks():
+    """The file the research used must survive the gate the app puts in
+    front of an uploaded one."""
+    import os
+
+    path = os.path.join("data", "source", "Population_frequency.csv")
+    if not os.path.exists(path):
+        pytest.skip("source frequency file not present")
+    from kinship import simulate
+
+    errors, warnings = P.inspect_frequency_table(
+        pd.read_csv(path), loci=simulate.DEFAULT_LOCI)
+    assert errors == []
+    assert warnings == []

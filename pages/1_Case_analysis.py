@@ -30,6 +30,9 @@ ui.setup("Case analysis")
 
 GRID_KEY = "case_grid"
 RESULT_KEY = "case_result"
+FRAME_KEY = "case_freq_frame"    # an uploaded frequency table, if any
+TABLE_KEY = "case_freq_name"     # its name, for the report
+WARN_KEY = "case_freq_warnings"  # what was odd about it
 
 
 @st.cache_resource(show_spinner=False)
@@ -66,17 +69,60 @@ bundle = ui.get_bundle()
 model_ready = ui.model_status(bundle)
 loci = ui.active_loci(bundle)
 
+# ---------------------------------------------------------------------------
+# Which population the allele frequencies come from
+# ---------------------------------------------------------------------------
+with st.expander("Population frequency table - %s"
+                 % st.session_state.get(TABLE_KEY, P.SHIPPED_TABLE_NAME)):
+    st.caption(
+        "Every index on the report is weighted by how common each allele is "
+        "in the reference population, so the table in use changes every "
+        "number below. Supply your own with the columns Loci, Allele and "
+        "Frequency."
+    )
+    upload = st.file_uploader("Frequency table (CSV)", type=["csv"],
+                              key="freq_upload")
+    if upload is not None and st.button("Use this table"):
+        try:
+            frame = pd.read_csv(upload)
+        except Exception as exc:
+            st.error("That file could not be read as CSV: %s" % exc)
+        else:
+            errors, warnings = P.inspect_frequency_table(frame, loci)
+            if errors:
+                # Refuse rather than score against a table we know is broken.
+                for message in errors:
+                    st.error(message)
+            else:
+                st.session_state[FRAME_KEY] = frame
+                st.session_state[TABLE_KEY] = upload.name
+                st.session_state[WARN_KEY] = warnings
+                st.session_state[RESULT_KEY] = None
+                st.rerun()
+
+    if st.session_state.get(FRAME_KEY) is not None:
+        if st.button("Go back to the supplied table"):
+            for key in (FRAME_KEY, TABLE_KEY, WARN_KEY):
+                st.session_state.pop(key, None)
+            st.session_state[RESULT_KEY] = None
+            st.rerun()
+
 try:
-    freqs = load_frequencies()
+    custom = st.session_state.get(FRAME_KEY)
+    freqs = P.AlleleFrequencies(custom) if custom is not None else load_frequencies()
 except Exception as exc:  # pragma: no cover - surfaced in the interface
     st.error("The population frequency table could not be loaded, so no index "
              "can be computed: %s" % exc)
     st.stop()
 
-uncovered = [locus for locus in loci if not freqs.covers(locus)]
-if uncovered:
-    st.warning("These loci have no entry in the frequency table and will be "
-               "skipped: " + ", ".join(uncovered))
+for message in st.session_state.get(WARN_KEY, []):
+    st.warning(message)
+
+if st.session_state.get(FRAME_KEY) is None:
+    uncovered = [locus for locus in loci if not freqs.covers(locus)]
+    if uncovered:
+        st.warning("These loci have no entry in the frequency table and will "
+                   "be skipped: " + ", ".join(uncovered))
 
 # ---------------------------------------------------------------------------
 # Case details and example loading
@@ -195,7 +241,8 @@ if submitted:
         "index_by_locus": formatted,
         "result": result,
         "prediction": prediction,
-        "case": {"person1": person1, "person2": person2},
+        "case": {"person1": person1, "person2": person2,
+                 "population": st.session_state.get(TABLE_KEY)},
         "date": datetime.date.today(),
     }
     st.rerun()

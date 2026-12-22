@@ -54,6 +54,15 @@ RELATIONSHIP_TO_CLASS = {
 # than alleles, and must never be treated as one.
 NON_ALLELE_ROWS = {"Hobs", "PI", "PPE", "HWE"}
 
+# The three columns a frequency table must provide.
+REQUIRED_COLUMNS = ("Loci", "Allele", "Frequency")
+
+# How far a locus's frequencies may sum from 1 before it is worth saying so.
+SUM_TOLERANCE = 0.02
+
+# The name shown on a report when the table shipped with the app is used.
+SHIPPED_TABLE_NAME = "Supplied population frequency table"
+
 DEFAULT_FREQUENCY_FILE = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
     "data", "population_frequencies.csv",
@@ -554,3 +563,82 @@ the app matches the notebook. tests/test_paternity.py pins each case, and
 test_half_sib_and_avuncular_disagree_as_the_notebook_wrote_them documents
 the divergence so it cannot change unnoticed.
 """
+
+
+def inspect_frequency_table(frame: pd.DataFrame,
+                            loci: Optional[Sequence[str]] = None
+                            ) -> Tuple[List[str], List[str]]:
+    """Check a frequency table before it is used to score anything.
+
+    Returns (errors, warnings). An error means the table cannot be used at
+    all; a warning means it can, but the reader should know something about
+    it. Nothing here silently repairs the data - a frequency table that is
+    quietly patched produces indices nobody can reproduce.
+    """
+    errors: List[str] = []
+    warnings: List[str] = []
+
+    missing = [column for column in REQUIRED_COLUMNS if column not in frame.columns]
+    if missing:
+        errors.append(
+            "The file needs the columns %s. Missing: %s."
+            % (", ".join(REQUIRED_COLUMNS), ", ".join(missing)))
+        return errors, warnings
+
+    clean = frame.dropna(subset=list(REQUIRED_COLUMNS), how="any").copy()
+    clean["Loci"] = clean["Loci"].astype(str).str.strip()
+    clean["Allele"] = clean["Allele"].astype(str).str.strip()
+    clean = clean[(clean["Loci"] != "") & (clean["Allele"] != "")]
+    clean = clean[~clean["Allele"].isin(NON_ALLELE_ROWS)]
+
+    if clean.empty:
+        errors.append("No usable rows: every row was blank or incomplete.")
+        return errors, warnings
+
+    numeric = pd.to_numeric(clean["Frequency"], errors="coerce")
+    unreadable = int(numeric.isna().sum())
+    if unreadable:
+        errors.append("%d row(s) have a frequency that is not a number."
+                      % unreadable)
+        return errors, warnings
+
+    if (numeric <= 0).any():
+        errors.append(
+            "%d row(s) have a frequency of zero or less. An allele with a "
+            "frequency of zero makes its locus impossible to score."
+            % int((numeric <= 0).sum()))
+    if (numeric > 1).any():
+        errors.append("%d row(s) have a frequency above 1."
+                      % int((numeric > 1).sum()))
+    if errors:
+        return errors, warnings
+
+    clean["Frequency"] = numeric
+    duplicated = clean.duplicated(subset=["Loci", "Allele"], keep=False)
+    if duplicated.any():
+        pairs = clean[duplicated][["Loci", "Allele"]].drop_duplicates()
+        warnings.append(
+            "%d allele(s) appear more than once and will be treated as "
+            "ambiguous, so their locus is skipped: %s."
+            % (len(pairs), ", ".join("%s %s" % (r.Loci, r.Allele)
+                                     for r in pairs.head(5).itertuples())))
+
+    sums = clean.groupby("Loci")["Frequency"].sum()
+    off = sums[(sums - 1).abs() > SUM_TOLERANCE]
+    if len(off):
+        worst = off.reindex((off - 1).abs().sort_values(ascending=False).index)
+        warnings.append(
+            "%d locus/loci have frequencies that do not sum to 1, which "
+            "biases every index computed from them: %s."
+            % (len(off), ", ".join("%s %.3f" % (locus, value)
+                                   for locus, value in worst.head(5).items())))
+
+    if loci:
+        uncovered = [locus for locus in loci if locus not in set(clean["Loci"])]
+        if uncovered:
+            warnings.append(
+                "%d of the %d loci on the panel are absent and will be "
+                "skipped: %s."
+                % (len(uncovered), len(loci), ", ".join(uncovered)))
+
+    return errors, warnings
