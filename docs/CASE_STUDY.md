@@ -112,6 +112,54 @@ the mathematics says every method must fail.** Separating those two classes
 needs different evidence - linked markers, X-STRs, Y or mitochondrial
 haplotypes, or more relatives typed.
 
+## Does it beat the likelihood ratio?
+
+A classifier that cannot be compared with the method it proposes to supplement
+is a demo, not a result. So the notebook scores the **same test pairs** with a
+classical per-locus kinship LR and puts the two side by side.
+
+Three conditions make the comparison fair rather than flattering:
+
+- **Allele frequencies are estimated from the training families only.** Using
+  the whole dataset would hand the baseline information the model never saw,
+  and a baseline beaten by cheating is not beaten.
+- **Both methods answer the same question.** Half siblings and avuncular pairs
+  are collapsed into one `second_degree` class, because neither method can
+  separate them - scoring the model on a distinction the LR is not allowed to
+  attempt would be rigging the test in the opposite direction.
+- **The LR gets an explicit decision rule,** not a judgement call: score the
+  pair under each hypothesis, take the best-supported one, and return
+  `unrelated` when no hypothesis beats a log₁₀ LR of zero.
+
+On the demo artefacts shipped with the repository - a small model trained on
+120 pairs, not the full study - the answer is **no, and not by a margin worth
+claiming either way**:
+
+| Method | Accuracy | F1 weighted | F1 macro | second-degree F1 |
+| --- | --- | --- | --- | --- |
+| XGBoost (demo) | 0.929 | 0.9284 | 0.9388 | 0.860 |
+| Likelihood ratio | 0.929 | **0.9302** | **0.9413** | **0.874** |
+
+![Model against the likelihood ratio](screenshots/lr-benchmark.jpg)
+
+Identical accuracy; the LR marginally ahead on both F1 measures. Across 183
+pairs a weighted-F1 gap of 0.002 is one or two pairs, which is noise rather
+than a difference - the notebook runs McNemar's test on the paired predictions
+so the full study can say that with a number attached. Both methods are perfect
+on parent-child, and both lose the same ground on second-degree pairs.
+
+**That is the useful finding, not a disappointment.** The claim worth making
+about a classifier here was never "it is more accurate" - it is that it reaches
+comparable accuracy *without a population frequency table and without a
+hypothesis stated in advance*, which is exactly what the LR requires and
+precisely what makes the LR expensive to deploy on a new population. A method
+that matches the established one while needing less input is interesting. A
+method that merely claimed to beat it would invite the first question any
+forensic scientist asks: against what baseline?
+
+The verdict line in the app is computed from the gap, so it will report a loss
+if the full study produces one. Nothing here is hard-coded to say the model won.
+
 ## What I found rebuilding it
 
 Reworking the original notebook into a research protocol surfaced three
@@ -120,7 +168,7 @@ problems worth naming:
 1. **A leaked scaler.** `StandardScaler` had been fitted on the full dataset
    before splitting, so test statistics informed training. Fixed by moving
    scaling inside a `Pipeline`. The corrected numbers may come in slightly
-   below those above - which is the point of fixing it.
+   below the original study's figures - which is the point of fixing it.
 2. **A duplicated feature.** `pc_inconsistent_loci` is identical to
    `count_ibs0` by construction (r = 1.000). SHAP splits credit between them
    arbitrarily, so importance rankings were quietly misleading. Both are kept
@@ -156,8 +204,8 @@ that fails if the order ever changes.
 - **Degrade the simulation on purpose** - drop-out, stutter, mutation - and
   measure how fast accuracy falls. That curve is far more informative than any
   number on clean data.
-- Collapse half siblings and avuncular into one "second-degree" class and
-  report that honestly, rather than scoring a distinction that cannot be made.
+- Re-run the likelihood-ratio benchmark on the full study rather than the demo
+  artefacts; the comparison above is sound in method but thin in sample.
 - Validate against a real frequency table, and against real profiles if an
   appropriate dataset can be obtained.
 
