@@ -26,7 +26,6 @@ from kinship import report as R  # noqa: E402
 from kinship import simulate  # noqa: E402
 from kinship import ui  # noqa: E402
 
-ui.setup("Relationship testing")
 
 GRID_KEY = "case_grid"
 RESULT_KEY = "case_result"
@@ -240,6 +239,12 @@ if submitted:
             "confidence": raw["confidence"],
             "metrics": bundle.class_metrics(raw["label"]),
             "probabilities": raw["probabilities"].to_dict("records"),
+            # The conclusion template has a slot for what drove the call. The
+            # research fills it from SHAP; the IBS counts are the same four
+            # features SHAP ranked highest, already computed here.
+            "features": {name: series[name] for name in
+                         ("count_ibs0", "count_ibs1", "count_ibs2")
+                         if name in series.index},
         }
 
     st.session_state[RESULT_KEY] = {

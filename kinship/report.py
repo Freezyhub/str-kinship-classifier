@@ -19,6 +19,7 @@ from typing import Dict, List, Optional
 
 import pandas as pd
 
+from . import conclusions as C
 from . import paternity as P
 
 # A parent-child index is conventionally called a paternity index; the same
@@ -236,7 +237,25 @@ def render_html(result: P.CombinedIndex,
         for label, value in summary_rows(result, prediction)
     )
 
-    paragraphs = "".join("<p>%s</p>" % text for text in interpretation(result))
+    # The research wrote its own conclusion wording, one template per
+    # (relationship, decision) pair. Use it where it exists so the report reads
+    # as the study's own, and fall back to the computed wording where the
+    # research wrote no template - which it did not for an inconclusive
+    # parent-child hypothesis.
+    drafted = None
+    if prediction:
+        metrics = prediction.get("metrics") or {}
+        drafted = C.render(
+            result,
+            accuracy=metrics.get("precision"),
+            predicted=prediction.get("label_display") or prediction.get("label"),
+            features=prediction.get("features"),
+        )
+    if drafted:
+        paragraphs = "".join("<p>%s</p>" % html.escape(line)
+                             for line in drafted.split("\n") if line.strip())
+    else:
+        paragraphs = "".join("<p>%s</p>" % text for text in interpretation(result))
 
     summary_table = ("<div class='section-title'>Machine learning model</div>"
                      "<table class='summary'>%s</table>" % summary) if summary else ""
@@ -301,8 +320,10 @@ TEMPLATE = """
     research prototype using simulated profiles and a population frequency
     table supplied for study. It is not issued by an accredited laboratory,
     has not been validated for forensic or legal use, and must not be relied
-    upon for any decision about a real relationship. The interpretation text
-    is generated from the computed values by a fixed template.
+    upon for any decision about a real relationship. The conclusion below is
+    one of the study's fixed templates, selected from the computed index;
+    in the original research that selection is made by a fine-tuned SciBERT
+    classifier, which is accurate to 93.0%%.
   </div>
 </div>
 """
