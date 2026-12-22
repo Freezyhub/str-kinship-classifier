@@ -96,10 +96,17 @@ def test_parent_child_homozygote_against_heterozygote(freqs):
 
 
 def test_parent_child_identical_heterozygotes(freqs):
+    """(p + q) / (4pq).
+
+    The parent transmits P or Q with equal chance and the other parent
+    supplies the remaining allele, so P(child PQ | one allele IBD) is
+    (p + q) / 2, over a genotype frequency of 2pq. The notebook carried
+    (p + q + 2pq) / (4pq) here, which is this value plus exactly 1/2.
+    """
     gen = P.normalize_genotype("11", "12")
     p, q = 0.25, 0.125
     assert P.index_parent_child("TEST", gen, gen, freqs) == pytest.approx(
-        (p + q + 2 * p * q) / (4 * p * q))
+        (p + q) / (4 * p * q))
 
 
 def test_parent_child_one_shared_allele(freqs):
