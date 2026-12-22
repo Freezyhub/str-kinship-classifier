@@ -1,12 +1,16 @@
-"""One screen: alleles in, per-locus index, combined index, probability, ML.
+"""One page: allele calls in, a formal relationship report out.
 
-This is the Streamlit rebuild of the original Colab comparison cell
-(notebooks/original_colab/colab_cells.py, cell 23). The layout follows it
-deliberately - locus rows with an index to the right, an alleged
-relationship that chooses the formulas, then the combined index and the
-probability, then the model's own answer underneath.
+The flow follows the specification exactly - the allele table, the alleged
+relationship directly beneath it, one submit button, and then the whole
+result on this same page: per-locus index on the right, combined index,
+probability of relatedness, the model's own prediction. Nothing is split
+across tabs or further pages.
+
+The index arithmetic is in kinship/paternity.py and the report layout in
+kinship/report.py; this file is the interface between them.
 """
 
+import datetime
 import os
 import sys
 
@@ -18,6 +22,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from kinship import features as F  # noqa: E402
 from kinship import paternity as P  # noqa: E402
+from kinship import report as R  # noqa: E402
 from kinship import simulate  # noqa: E402
 from kinship import ui  # noqa: E402
 
@@ -25,6 +30,11 @@ ui.setup("Case analysis")
 
 GRID_KEY = "case_grid"
 RESULT_KEY = "case_result"
+
+
+@st.cache_resource(show_spinner=False)
+def load_frequencies():
+    return P.AlleleFrequencies.from_csv()
 
 
 def _f(value):
@@ -44,15 +54,10 @@ def _profiles(frame):
     return p1, p2
 
 
-@st.cache_resource(show_spinner=False)
-def load_frequencies():
-    return P.AlleleFrequencies.from_csv()
-
-
 st.title("Case analysis")
 st.caption(
-    "Enter two profiles, choose the alleged relationship, and compare the "
-    "classical index with the model's prediction on the same alleles."
+    "Enter the allele calls, choose the alleged relationship, and submit. "
+    "The report appears below on this page."
 )
 
 ui.simulated_data_banner()
@@ -64,76 +69,53 @@ loci = ui.active_loci(bundle)
 try:
     freqs = load_frequencies()
 except Exception as exc:  # pragma: no cover - surfaced in the interface
-    st.error(
-        "The population frequency table could not be loaded, so no index can "
-        "be computed: %s" % exc
-    )
+    st.error("The population frequency table could not be loaded, so no index "
+             "can be computed: %s" % exc)
     st.stop()
 
 uncovered = [locus for locus in loci if not freqs.covers(locus)]
 if uncovered:
-    st.warning(
-        "These loci have no entry in the frequency table and will be skipped "
-        "in the index: " + ", ".join(uncovered)
-    )
+    st.warning("These loci have no entry in the frequency table and will be "
+               "skipped: " + ", ".join(uncovered))
 
 # ---------------------------------------------------------------------------
-# The alleged relationship and the prior
+# Case details and example loading
 # ---------------------------------------------------------------------------
-st.markdown("#### The hypothesis being tested")
+with st.expander("Case details (optional - they appear on the report)"):
+    d1, d2, d3 = st.columns(3)
+    case_number = d1.text_input("Case number", key="case_number")
+    person1 = d2.text_input("Person 1", key="case_person1")
+    person2 = d3.text_input("Person 2", key="case_person2")
 
-left, middle, right = st.columns([2, 1, 2])
-with left:
-    alleged = st.selectbox(
-        "Alleged relationship",
-        P.ALLEGED_RELATIONSHIPS,
-        help="This chooses which set of per-locus formulas is applied.",
+    st.markdown("---")
+    e1, e2 = st.columns([2, 1])
+    example = e1.selectbox(
+        "Load a simulated pair instead of typing one",
+        ["-"] + list(simulate.RELATIONSHIPS),
+        format_func=lambda r: ui.RELATIONSHIP_LABELS.get(r, r) if r != "-" else "-",
     )
-with middle:
-    prior = st.number_input(
-        "Prior", min_value=0.01, max_value=0.99, value=0.50, step=0.05,
-        help="The probability assumed before the DNA is considered. "
-             "0.5 is the conventional choice and the one the notebook used.",
-    )
-with right:
-    st.markdown("<div style='height:28px'></div>", unsafe_allow_html=True)
-    example = st.selectbox(
-        "Load a simulated example", ["-"] + list(simulate.RELATIONSHIPS),
-        label_visibility="collapsed",
-    )
-    if st.button("Load example", use_container_width=True, disabled=example == "-"):
+    e2.markdown("<div style='height:28px'></div>", unsafe_allow_html=True)
+    if e2.button("Load example", use_container_width=True, disabled=example == "-"):
         p1_ex, p2_ex = simulate.simulate_pair(
             example, loci, seed=int(np.random.randint(0, 2 ** 31)))
         st.session_state[RESULT_KEY] = None
         st.session_state[GRID_KEY + "_prefill"] = (p1_ex, p2_ex)
-        st.session_state["case_truth"] = example
         st.session_state.pop(GRID_KEY + "_editor", None)
         st.rerun()
 
+# ---------------------------------------------------------------------------
+# The allele table
+# ---------------------------------------------------------------------------
+st.markdown("#### Allele calls")
 st.caption(
-    "The index answers one question: how much more probable are these two "
-    "profiles if the pair are %s than if they are unrelated? It cannot tell "
-    "you which relationship is most likely - that is what the model below "
-    "attempts." % alleged.lower()
+    "Two alleles per person per locus; a homozygous locus takes the same "
+    "value twice. A locus left blank is skipped rather than guessed, and the "
+    "Index column fills in when you submit."
 )
 
-# ---------------------------------------------------------------------------
-# The allele grid, with the index column on the right
-# ---------------------------------------------------------------------------
-st.markdown("---")
-st.markdown("#### Alleles")
-st.caption(
-    "Two alleles per person per locus. A homozygous locus takes the same "
-    "value twice. Leave a locus blank and it is skipped rather than guessed."
-)
-
-prefill = st.session_state.get(GRID_KEY + "_prefill", ({}, {}))
-p1_pre, p2_pre = prefill
-
+p1_pre, p2_pre = st.session_state.get(GRID_KEY + "_prefill", ({}, {}))
 last = st.session_state.get(RESULT_KEY)
-index_by_locus = {}
-if last is not None and last["alleged"] == alleged:
-    index_by_locus = last["index_by_locus"]
+index_by_locus = last["index_by_locus"] if last else {}
 
 rows = []
 for locus in loci:
@@ -151,7 +133,7 @@ edited = st.data_editor(
     key=GRID_KEY + "_editor",
     hide_index=True,
     use_container_width=True,
-    height=min(620, 36 * len(loci) + 40),
+    height=min(640, 36 * len(loci) + 40),
     disabled=["Locus", "Index"],
     column_config={
         "Locus": st.column_config.TextColumn("Locus", width="small"),
@@ -159,21 +141,35 @@ edited = st.data_editor(
         "P1 B": st.column_config.NumberColumn("P1 B", format="%g", step=0.1),
         "P2 A": st.column_config.NumberColumn("P2 A", format="%g", step=0.1),
         "P2 B": st.column_config.NumberColumn("P2 B", format="%g", step=0.1),
-        "Index": st.column_config.TextColumn(
-            "Index", width="medium",
-            help="The per-locus index for the alleged relationship, filled "
-                 "in when you run the comparison."),
+        "Index": st.column_config.TextColumn("Index", width="medium"),
     },
 )
 
 genotypes = P.genotypes_from_frame(edited, loci)
 typed = sum(1 for g1, g2 in genotypes.values() if g1 is not None and g2 is not None)
+
+# ---------------------------------------------------------------------------
+# Alleged relationship, directly beneath the table, then submit
+# ---------------------------------------------------------------------------
+c1, c2, c3 = st.columns([2, 1, 1])
+alleged = c1.selectbox(
+    "Alleged relationship", P.ALLEGED_RELATIONSHIPS,
+    help="This chooses which set of per-locus index formulas is applied.",
+)
+prior = c2.number_input(
+    "Prior probability", min_value=0.01, max_value=0.99, value=0.50, step=0.05,
+    help="The probability assumed before the DNA is considered. 0.50 is the "
+         "convention and is stated on the report.",
+)
+c3.markdown("<div style='height:28px'></div>", unsafe_allow_html=True)
+submitted = c3.button("Submit", type="primary", use_container_width=True,
+                      disabled=typed == 0)
+
 st.caption("%d of %d loci complete." % (typed, len(loci)))
 
-run = st.button("Compare ML vs LR", type="primary", disabled=typed == 0)
-
-if run:
+if submitted:
     result = P.combined_index(genotypes, alleged, freqs, loci=loci, prior=prior)
+
     formatted = {}
     for _, row in result.table.iterrows():
         value = row["Index"]
@@ -182,182 +178,70 @@ if run:
         else:
             formatted[row["Locus"]] = "%.4f" % value
 
-    ml = None
+    prediction = None
     if model_ready:
         p1, p2 = _profiles(edited)
         row = F.profiles_to_row(p1, p2, loci)
         series = pd.Series(F.extract_features(row, loci))[F.FEATURE_NAMES]
-        prediction = bundle.predict_one(series)
-        ml = {
-            "label": prediction["label"],
-            "confidence": prediction["confidence"],
-            "probabilities": prediction["probabilities"].to_dict("records"),
+        raw = bundle.predict_one(series)
+        prediction = {
+            "label": raw["label"],
+            "label_display": ui.RELATIONSHIP_LABELS.get(raw["label"], raw["label"]),
+            "confidence": raw["confidence"],
+            "probabilities": raw["probabilities"].to_dict("records"),
         }
 
     st.session_state[RESULT_KEY] = {
-        "alleged": alleged,
         "index_by_locus": formatted,
-        "combined": result.combined,
-        "probability": result.probability,
-        "used_loci": result.used_loci,
-        "skipped_loci": result.skipped_loci,
-        "exclusions": result.exclusions,
-        "log10": result.log10_combined,
-        "prior": prior,
-        "ml": ml,
+        "result": result,
+        "prediction": prediction,
+        "case": {"number": case_number, "person1": person1, "person2": person2},
+        "date": datetime.date.today(),
     }
     st.rerun()
 
 # ---------------------------------------------------------------------------
-# Results
+# The report
 # ---------------------------------------------------------------------------
-result = st.session_state.get(RESULT_KEY)
-if result is None:
+state = st.session_state.get(RESULT_KEY)
+if not state:
     st.stop()
 
-if result["alleged"] != alleged:
-    st.info(
-        "The alleged relationship changed since this was last run. Press "
-        "**Compare ML vs LR** to score the pair as %s." % alleged.lower()
-    )
+result = state["result"]
+prediction = state["prediction"]
+
+if result.relationship != alleged or result.prior != prior:
+    st.info("The alleged relationship or prior has changed since this report "
+            "was produced. Press **Submit** to recalculate.")
 
 st.markdown("---")
-st.markdown("### The classical index")
+st.html(R.STYLE + R.render_html(result, state["case"], prediction, state["date"]))
 
-combined = result["combined"]
-probability = result["probability"]
-
-if combined is None:
-    st.warning(
-        "No locus could be used. Both alleles of both people are needed at "
-        "a locus, and the alleles must appear in the frequency table."
-    )
-elif result["exclusions"]:
-    st.error(
-        "**Exclusion.** %d locus/loci are incompatible with an alleged %s: %s. "
-        "The combined index is 0 and the probability is 0, whatever the "
-        "remaining loci show."
-        % (len(result["exclusions"]), alleged.lower(),
-           ", ".join(result["exclusions"]))
-    )
-else:
-    # The metric cards clip a long value, so they carry a short form and the
-    # exact figures go in the line underneath - a truncated likelihood ratio
-    # is worse than no card at all.
-    a, b, c = st.columns(3)
-    a.metric("Combined index", "%.3g" % combined)
-    b.metric("Probability", P.format_probability(probability, cap=4))
-    c.metric("Loci used", "%d of %d" % (result["used_loci"], len(loci)))
-
-    st.markdown(
-        "Combined index **%.6g**  \u00b7  probability **%s**"
-        % (combined, P.format_probability(probability))
-    )
-    if result["log10"] is not None:
-        st.caption(
-            "log\u2081\u2080 index %.4f \u00b7 prior %.2f \u00b7 %d loci skipped."
-            % (result["log10"], result["prior"], result["skipped_loci"])
-        )
-
-    if combined < 1:
-        st.caption(
-            "A combined index below 1 means the profiles are *less* probable "
-            "under the alleged relationship than under unrelatedness."
-        )
-
-st.caption(
-    "The per-locus values are in the Index column above. An index of 0 at "
-    "any locus is an exclusion; 'NA' means the locus could not be scored."
+st.download_button(
+    "Download this report",
+    R.standalone_document(result, state["case"], prediction, state["date"]),
+    file_name="relationship_report_%s.html" % state["date"].isoformat(),
+    mime="text/html",
 )
 
-# ---------------------------------------------------------------------------
-# The model
-# ---------------------------------------------------------------------------
-st.markdown("---")
-st.markdown("### The model's prediction")
-
-ml = result["ml"]
-if ml is None:
-    st.info(
-        "No trained model is loaded, so only the classical index is shown. "
-        "Run `python scripts/make_demo_artifacts.py` to build a demo model."
-    )
-else:
-    predicted = ml["label"]
-    left, right = st.columns([1, 1])
-    with left:
-        st.markdown(
-            "<div style='font-size:1.6rem;font-weight:600;color:%s'>%s</div>"
-            % (ui.PRIMARY, ui.RELATIONSHIP_LABELS.get(predicted, predicted)),
-            unsafe_allow_html=True,
-        )
-        st.caption("Model confidence: %.1f%%" % (100 * ml["confidence"]))
-    with right:
-        frame = pd.DataFrame(ml["probabilities"])
+# The model's full probability spread sits under the report rather than in
+# it: a report states a conclusion, and five competing probabilities are
+# working material for the analyst, not part of the finding.
+if prediction is not None:
+    with st.expander("Model probabilities across all five classes"):
+        frame = pd.DataFrame(prediction["probabilities"])
         frame["Relationship"] = frame["Relationship"].map(
             lambda r: ui.RELATIONSHIP_LABELS.get(r, r))
-        st.dataframe(frame, hide_index=True, use_container_width=True,
-                     column_config={"Probability": st.column_config.ProgressColumn(
-                         "Probability", min_value=0.0, max_value=1.0,
-                         format="%.3f")})
-
-    # ---- Do the two agree? ----
-    st.markdown("---")
-    st.markdown("### Comparison")
-
-    alleged_class = P.RELATIONSHIP_TO_CLASS[result["alleged"]]
-    supports = combined is not None and combined > 1
-    agrees = predicted == alleged_class
-
-    summary = pd.DataFrame([
-        {"": "Alleged relationship", "Value": result["alleged"]},
-        {"": "Combined index",
-         "Value": "-" if combined is None else "%.6g" % combined},
-        {"": "Probability",
-         "Value": P.format_probability(probability)},
-        {"": "Model prediction",
-         "Value": ui.RELATIONSHIP_LABELS.get(predicted, predicted)},
-        {"": "Model confidence", "Value": "%.1f%%" % (100 * ml["confidence"])},
-    ])
-    st.dataframe(summary, hide_index=True, use_container_width=True)
-
-    if combined is None:
-        st.info(
-            "The index could not be computed, so there is nothing to compare "
-            "the model against on this pair."
+        st.dataframe(
+            frame, hide_index=True, use_container_width=True,
+            column_config={"Probability": st.column_config.ProgressColumn(
+                "Probability", min_value=0.0, max_value=1.0, format="%.3f")},
         )
-    elif agrees and supports:
-        st.success(
-            "**They agree.** The index supports the alleged relationship and "
-            "the model names the same one."
-        )
-    elif agrees and not supports:
-        st.warning(
-            "**Mixed.** The model names the alleged relationship, but the "
-            "index does not support it over unrelatedness. Worth examining "
-            "the per-locus column before relying on either."
-        )
-    elif not agrees and supports:
-        st.warning(
-            "**Mixed.** The index supports the alleged relationship while "
-            "the model names %s instead."
-            % ui.RELATIONSHIP_LABELS.get(predicted, predicted).lower()
-        )
-    else:
-        st.info(
-            "**They agree that the alleged relationship is not supported.** "
-            "The index is at or below 1 and the model names %s."
-            % ui.RELATIONSHIP_LABELS.get(predicted, predicted).lower()
-        )
-
-    if {alleged_class, predicted} == {"half_sibs", "avuncular"}:
-        st.caption(
-            "Half siblings and avuncular pairs share identical IBD "
-            "coefficients, so no method using unlinked autosomal STRs can "
-            "separate them. A disagreement here is expected, not a fault."
-        )
-
-st.caption(
-    "Simulated data and a research prototype. Not validated for forensic or "
-    "legal use, and no result here is a casework conclusion."
-)
+        alleged_class = P.RELATIONSHIP_TO_CLASS[result.relationship]
+        if prediction["label"] != alleged_class:
+            st.caption(
+                "The model names a different relationship from the one "
+                "alleged. The index and the model answer different questions: "
+                "the index tests one hypothesis against unrelatedness, while "
+                "the model chooses among all five."
+            )
