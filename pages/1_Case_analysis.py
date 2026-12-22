@@ -81,11 +81,10 @@ if uncovered:
 # ---------------------------------------------------------------------------
 # Case details and example loading
 # ---------------------------------------------------------------------------
-with st.expander("Case details (optional - they appear on the report)"):
-    d1, d2, d3 = st.columns(3)
-    case_number = d1.text_input("Case number", key="case_number")
-    person1 = d2.text_input("Person 1", key="case_person1")
-    person2 = d3.text_input("Person 2", key="case_person2")
+with st.expander("Names (optional - they appear on the report)"):
+    d1, d2 = st.columns(2)
+    person1 = d1.text_input("Person 1", key="case_person1")
+    person2 = d2.text_input("Person 2", key="case_person2")
 
     st.markdown("---")
     e1, e2 = st.columns([2, 1])
@@ -188,6 +187,7 @@ if submitted:
             "label": raw["label"],
             "label_display": ui.RELATIONSHIP_LABELS.get(raw["label"], raw["label"]),
             "confidence": raw["confidence"],
+            "metrics": bundle.class_metrics(raw["label"]),
             "probabilities": raw["probabilities"].to_dict("records"),
         }
 
@@ -195,7 +195,7 @@ if submitted:
         "index_by_locus": formatted,
         "result": result,
         "prediction": prediction,
-        "case": {"number": case_number, "person1": person1, "person2": person2},
+        "case": {"person1": person1, "person2": person2},
         "date": datetime.date.today(),
     }
     st.rerun()
@@ -215,11 +215,11 @@ if result.relationship != alleged or result.prior != prior:
             "was produced. Press **Submit** to recalculate.")
 
 st.markdown("---")
-st.html(R.STYLE + R.render_html(result, state["case"], prediction, state["date"]))
+st.html(R.STYLE + R.render_html(result, state["case"], prediction))
 
 st.download_button(
     "Download this report",
-    R.standalone_document(result, state["case"], prediction, state["date"]),
+    R.standalone_document(result, state["case"], prediction),
     file_name="relationship_report_%s.html" % state["date"].isoformat(),
     mime="text/html",
 )

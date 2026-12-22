@@ -14,7 +14,6 @@ research prototype that produces a report-shaped summary, not a report.
 
 from __future__ import annotations
 
-import datetime as _dt
 import html
 from typing import Dict, List, Optional
 
@@ -134,20 +133,29 @@ def _odds(value: float) -> str:
 
 def summary_rows(result: P.CombinedIndex,
                  prediction: Optional[Dict] = None) -> List[tuple]:
-    """Label/value pairs for the interpretation box."""
-    long_name, short = index_name(result.relationship)
+    """Label/value pairs for the model table.
+
+    This table deliberately holds nothing that the locus table above
+    already states. The combined index, the probability, the alleged
+    relationship and the loci count are printed once, where they were
+    computed; repeating them here would invite the two copies to disagree
+    after an edit.
+    """
+    if prediction is None:
+        return []
+
     rows = [
-        ("Alleged relationship", result.relationship),
-        ("%s (%s)" % (long_name, short),
-         "-" if result.combined is None else "%.6g" % result.combined),
-        ("Probability of relatedness", P.format_probability(result.probability)),
-        ("Loci evaluated", "%d of %d"
-         % (result.used_loci, result.used_loci + result.skipped_loci)),
-        ("Prior probability", "%.2f" % result.prior),
+        ("Predicted relationship", prediction["label_display"]),
+        ("Model confidence for this pair",
+         "%.1f%%" % (100 * prediction["confidence"])),
     ]
-    if prediction is not None:
-        rows.append(("Model prediction", prediction["label_display"]))
-        rows.append(("Model confidence", "%.1f%%" % (100 * prediction["confidence"])))
+
+    metrics = prediction.get("metrics")
+    if metrics:
+        rows.append((
+            "Accuracy when predicting this relationship",
+            "%.1f%% on the held-out test set" % (100 * metrics["precision"]),
+        ))
     return rows
 
 
@@ -193,11 +201,9 @@ def _alleles(text: str) -> tuple:
 
 def render_html(result: P.CombinedIndex,
                 case: Optional[Dict] = None,
-                prediction: Optional[Dict] = None,
-                report_date: Optional[_dt.date] = None) -> str:
+                prediction: Optional[Dict] = None) -> str:
     """The whole report as one self-contained block of HTML."""
     case = case or {}
-    report_date = report_date or _dt.date.today()
     long_name, short = index_name(result.relationship)
 
     def esc(value) -> str:
@@ -232,15 +238,16 @@ def render_html(result: P.CombinedIndex,
 
     paragraphs = "".join("<p>%s</p>" % text for text in interpretation(result))
 
+    summary_table = ("<div class='section-title'>Machine learning model</div>"
+                     "<table class='summary'>%s</table>" % summary) if summary else ""
+
     return TEMPLATE % {
-        "date": report_date.strftime("%d %B %Y"),
-        "case_number": esc(case.get("number")),
         "person1": esc(case.get("person1")),
         "person2": esc(case.get("person2")),
         "relationship": html.escape(result.relationship),
         "rows": rows,
         "totals": totals,
-        "summary": summary,
+        "summary": summary_table,
         "paragraphs": paragraphs,
         "verdict": "excluded" if result.is_exclusion else "included",
     }
@@ -249,14 +256,7 @@ def render_html(result: P.CombinedIndex,
 TEMPLATE = """
 <div class="report %(verdict)s">
   <div class="report-head">
-    <div>
-      <div class="report-title">DNA Relationship Analysis</div>
-      <div class="report-sub">Research prototype &middot; simulated data</div>
-    </div>
-    <div class="report-meta">
-      <div><span>Report date</span> %(date)s</div>
-      <div><span>Case</span> %(case_number)s</div>
-    </div>
+    <div class="report-title">DNA Relationship Analysis</div>
   </div>
 
   <table class="case">
@@ -288,7 +288,7 @@ TEMPLATE = """
   <div class="section-title">Interpretation</div>
   <div class="interpretation">%(paragraphs)s</div>
 
-  <table class="summary">%(summary)s</table>
+  %(summary)s
 
   <div class="disclaimer">
     <strong>Not a casework report.</strong> This analysis was produced by a
@@ -308,9 +308,9 @@ STYLE = """
   max-width:880px; margin:0 auto; }
 /* A report is read as a document, so it keeps a page-like measure rather
    than stretching to whatever width the browser happens to be. */
-.report-head { display:flex; justify-content:space-between; align-items:flex-start;
-  border-bottom:2px solid #15202b; padding-bottom:12px; margin-bottom:16px; }
-.report-title { font-size:1.5rem; font-weight:700; }
+.report-head { border-bottom:2px solid #15202b; padding-bottom:12px;
+  margin-bottom:16px; text-align:center; }
+.report-title { font-size:1.6rem; font-weight:700; letter-spacing:.01em; }
 .report-sub { font-size:.72rem; color:#6b7785; text-transform:uppercase;
   letter-spacing:.1em; margin-top:4px; }
 .report-meta { font-size:.82rem; color:#15202b; text-align:right; line-height:1.7; }
@@ -359,10 +359,10 @@ table.summary td { font-weight:600; font-variant-numeric:tabular-nums; }
 """
 
 
-def standalone_document(result: P.CombinedIndex, case=None, prediction=None,
-                        report_date=None) -> str:
+def standalone_document(result: P.CombinedIndex, case=None,
+                        prediction=None) -> str:
     """The report as a complete HTML file, for download or printing."""
-    body = render_html(result, case, prediction, report_date)
+    body = render_html(result, case, prediction)
     return ("<!DOCTYPE html><html><head><meta charset='utf-8'>"
             "<title>DNA Relationship Analysis</title>%s"
             "<style>body{background:#eef1f4;margin:0;padding:28px;}"

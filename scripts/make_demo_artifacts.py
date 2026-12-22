@@ -101,6 +101,23 @@ pd.DataFrame([dict(Model="XGBoost", **metrics)]).to_csv(
 pd.DataFrame({"XGBoost": fold_scores}).rename_axis("fold").to_csv(
     os.path.join(OUT, "fold_scores.csv"))
 
+# Per-class test metrics, so a report can state how often a prediction of
+# this particular relationship has been right - an overall accuracy says
+# nothing about the class actually predicted.
+per_class = pd.DataFrame({
+    "Relationship": list(encoder.classes_),
+    "Precision": precision_score(y_test, y_pred, average=None,
+                                 labels=np.arange(len(encoder.classes_)),
+                                 zero_division=0),
+    "Recall": recall_score(y_test, y_pred, average=None,
+                           labels=np.arange(len(encoder.classes_)),
+                           zero_division=0),
+    "F1": f1_score(y_test, y_pred, average=None,
+                   labels=np.arange(len(encoder.classes_)), zero_division=0),
+    "Support": [int((y_test == i).sum()) for i in range(len(encoder.classes_))],
+})
+per_class.to_csv(os.path.join(OUT, "per_class_metrics.csv"), index=False)
+
 # ---- Benchmark against the classical likelihood ratio -------------------
 # Allele frequencies come from the TRAINING pairs only: estimating them on the
 # full set would hand the baseline test information and flatter it.

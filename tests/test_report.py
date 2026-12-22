@@ -245,7 +245,57 @@ def test_the_report_stands_alone_without_a_model(freqs):
 
 def test_the_downloadable_document_is_a_whole_html_file(freqs):
     result = _result([("TEST", ("11", "11"), ("11", "11"))], freqs=freqs)
-    doc = R.standalone_document(result, report_date=datetime.date(2026, 1, 2))
+    doc = R.standalone_document(result)
     assert doc.startswith("<!DOCTYPE html>")
     assert "<style>" in doc
-    assert "02 January 2026" in doc
+    assert "DNA Relationship Analysis" in doc
+
+
+def test_the_model_table_does_not_repeat_the_locus_table(freqs):
+    """Printing the index, the probability, the alleged relationship or the
+    loci count twice lets the two copies drift apart after an edit."""
+    result = _result([("TEST", ("11", "11"), ("11", "11"))], freqs=freqs)
+    prediction = {"label": "parent_child", "label_display": "Parent-child",
+                  "confidence": 0.9, "metrics": None}
+    rows = dict(R.summary_rows(result, prediction))
+    for repeated in ("Combined Paternity Index (CPI)", "Alleged relationship",
+                     "Probability of relatedness", "Loci evaluated",
+                     "Prior probability"):
+        assert repeated not in rows
+
+
+def test_the_model_table_states_accuracy_for_the_predicted_class(freqs):
+    """An overall accuracy says nothing about the relationship actually
+    predicted, so the report carries the per-class figure."""
+    result = _result([("TEST", ("11", "11"), ("11", "11"))], freqs=freqs)
+    prediction = {"label": "parent_child", "label_display": "Parent-child",
+                  "confidence": 0.9,
+                  "metrics": {"precision": 0.875, "recall": 0.8, "support": 24}}
+    rows = dict(R.summary_rows(result, prediction))
+    assert rows["Accuracy when predicting this relationship"].startswith("87.5%")
+
+
+def test_confidence_and_accuracy_are_kept_apart(freqs):
+    """Confidence is this pair; accuracy is the model's record. Conflating
+    them would let a confident wrong answer look reliable."""
+    result = _result([("TEST", ("11", "11"), ("11", "11"))], freqs=freqs)
+    prediction = {"label": "parent_child", "label_display": "Parent-child",
+                  "confidence": 0.99,
+                  "metrics": {"precision": 0.4, "recall": 0.42, "support": 24}}
+    rows = dict(R.summary_rows(result, prediction))
+    assert rows["Model confidence for this pair"] == "99.0%"
+    assert rows["Accuracy when predicting this relationship"].startswith("40.0%")
+
+
+def test_no_model_table_when_there_is_no_model(freqs):
+    result = _result([("TEST", ("11", "11"), ("11", "11"))], freqs=freqs)
+    assert R.summary_rows(result, None) == []
+    assert "Machine learning model" not in R.render_html(result)
+
+
+def test_the_header_carries_no_date_or_case_number(freqs):
+    result = _result([("TEST", ("11", "11"), ("11", "11"))], freqs=freqs)
+    html = R.render_html(result, case={"person1": "A", "person2": "B"})
+    assert "Report date" not in html
+    assert "Case" not in html
+    assert "Research prototype" not in html

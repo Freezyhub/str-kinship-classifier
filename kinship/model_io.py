@@ -27,6 +27,7 @@ CARD_FILE = "model_card.json"
 RESULTS_FILE = "results_all_models.csv"
 FOLDS_FILE = "fold_scores.csv"
 BENCHMARK_FILE = "lr_benchmark.csv"   # optional: the likelihood-ratio comparison
+PER_CLASS_FILE = "per_class_metrics.csv"  # optional: precision/recall per class
 
 
 @dataclass
@@ -39,6 +40,7 @@ class ModelBundle:
     results: Optional[pd.DataFrame] = None
     fold_scores: Optional[pd.DataFrame] = None
     lr_benchmark: Optional[pd.DataFrame] = None
+    per_class: Optional[pd.DataFrame] = None
     source_dir: str = ""
     errors: list = field(default_factory=list)
 
@@ -53,6 +55,26 @@ class ModelBundle:
     @property
     def has_benchmark(self) -> bool:
         return self.lr_benchmark is not None and not self.lr_benchmark.empty
+
+    def class_metrics(self, label: str) -> Optional[dict]:
+        """Test-set precision, recall and support for one class.
+
+        Precision is the number a report needs: given that the model has
+        predicted this relationship, how often that prediction was right.
+        Recall answers a different question and is kept alongside it rather
+        than confused with it.
+        """
+        if self.per_class is None or self.per_class.empty:
+            return None
+        match = self.per_class[self.per_class["Relationship"] == label]
+        if match.empty:
+            return None
+        row = match.iloc[0]
+        return {
+            "precision": float(row["Precision"]),
+            "recall": float(row["Recall"]),
+            "support": int(row["Support"]),
+        }
 
     @property
     def is_demo(self) -> bool:
@@ -123,7 +145,8 @@ def load_bundle(directory: str = ARTIFACT_DIR) -> ModelBundle:
             bundle.errors.append("Could not read the model card: %s" % exc)
 
     for attr, filename in (("results", RESULTS_FILE), ("fold_scores", FOLDS_FILE),
-                           ("lr_benchmark", BENCHMARK_FILE)):
+                           ("lr_benchmark", BENCHMARK_FILE),
+                           ("per_class", PER_CLASS_FILE)):
         path = os.path.join(directory, filename)
         if os.path.exists(path):
             try:
