@@ -1,0 +1,537 @@
+"""Per-locus kinship indices, the combined index and the probability.
+
+This is a faithful port of the interactive comparison cell in the original
+Colab notebook (`notebooks/original_colab/colab_cells.py`, cell 23). The
+formulas are the ones used in the research and are reproduced here exactly,
+including the places where they depart from the textbook derivation - see
+`FORMULA_NOTES` at the bottom of this module. Nothing here silently
+"corrects" the research.
+
+Vocabulary, because the field uses several words for one idea:
+
+    index       the per-locus likelihood ratio for the alleged relationship
+    CPI         the combined index: the product across the usable loci
+                (for an alleged parent-child pair this is the combined
+                paternity index)
+    probability the posterior probability of the alleged relationship,
+                CPI / (CPI + 1) at a prior of 0.5
+
+An index of 0 at any locus is an *exclusion*: the alleged relationship is
+impossible at that locus, so the combined index is 0 and the probability is 0,
+however strongly the other loci support it.
+"""
+
+from __future__ import annotations
+
+import math
+import os
+from typing import Dict, Iterable, List, Optional, Sequence, Tuple
+
+import pandas as pd
+
+Genotype = Optional[Tuple[str, str]]
+
+# The alleged relationships the index formulas cover, in the order the
+# original notebook's dropdown offered them. The en dash in "Parent-Child"
+# is deliberate: it is what the Colab used and what the saved reports expect.
+PARENT_CHILD = "Parent\u2013Child"
+FULL_SIBLINGS = "Full siblings"
+HALF_SIBLINGS = "Half siblings"
+AVUNCULAR = "Avuncular"
+
+ALLEGED_RELATIONSHIPS = [PARENT_CHILD, FULL_SIBLINGS, HALF_SIBLINGS, AVUNCULAR]
+
+# Maps the dropdown label to the model's class label, so a prediction and an
+# alleged relationship can be compared.
+RELATIONSHIP_TO_CLASS = {
+    PARENT_CHILD: "parent_child",
+    FULL_SIBLINGS: "full_sibs",
+    HALF_SIBLINGS: "half_sibs",
+    AVUNCULAR: "avuncular",
+}
+
+# Rows in the frequency table that are per-locus summary statistics rather
+# than alleles, and must never be treated as one.
+NON_ALLELE_ROWS = {"Hobs", "PI", "PPE", "HWE"}
+
+DEFAULT_FREQUENCY_FILE = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+    "data", "population_frequencies.csv",
+)
+
+
+class AlleleFrequencies:
+    """Population allele frequencies, looked up by (locus, allele).
+
+    Lookup follows the original notebook: an exact string match first, so
+    that '15' and '15.3' stay distinct, then an exact numeric match so that
+    '15' still finds a stored '15.0'. An allele the table does not hold
+    returns None, which makes its locus unusable rather than guessed at.
+    """
+
+    def __init__(self, frame: pd.DataFrame):
+        frame = frame.copy()
+        frame["Locus"] = frame["Loci"].astype(str).str.strip()
+        frame["Allele_str"] = frame["Allele"].astype(str).str.strip()
+        frame["Allele_num"] = pd.to_numeric(frame["Allele"], errors="coerce")
+        frame["Frequency"] = frame["Frequency"].astype(float)
+        frame = frame[~frame["Allele_str"].isin(NON_ALLELE_ROWS)]
+        self.frame = frame
+        self._exact: Dict[Tuple[str, str], float] = {
+            (row.Locus, row.Allele_str): float(row.Frequency)
+            for row in frame.itertuples()
+        }
+        self._numeric: Dict[Tuple[str, float], List[float]] = {}
+        for row in frame.itertuples():
+            if pd.notna(row.Allele_num):
+                key = (row.Locus, float(row.Allele_num))
+                self._numeric.setdefault(key, []).append(float(row.Frequency))
+
+    @classmethod
+    def from_csv(cls, path: str = DEFAULT_FREQUENCY_FILE) -> "AlleleFrequencies":
+        return cls(pd.read_csv(path))
+
+    @property
+    def loci(self) -> List[str]:
+        return sorted(self._exact_loci())
+
+    def _exact_loci(self) -> Iterable[str]:
+        return {locus for locus, _ in self._exact}
+
+    def get(self, locus: str, allele: Optional[str]) -> Optional[float]:
+        if allele is None:
+            return None
+        locus = str(locus).strip()
+        allele = str(allele).strip()
+        if allele == "":
+            return None
+
+        value = self._exact.get((locus, allele))
+        if value is not None:
+            return value
+
+        try:
+            target = float(allele)
+        except ValueError:
+            return None
+
+        matches = self._numeric.get((locus, target))
+        # An ambiguous numeric match is treated as missing, exactly as the
+        # original did: two rows for one number means the table is unclear
+        # and a guess would be invented evidence.
+        if matches is not None and len(matches) == 1:
+            return matches[0]
+        return None
+
+    def covers(self, locus: str) -> bool:
+        return any(key[0] == str(locus).strip() for key in self._exact)
+
+
+# --------------------------------------------------------------------------
+# Genotype helpers
+# --------------------------------------------------------------------------
+
+def normalize_genotype(allele_a, allele_b) -> Genotype:
+    """Sorted pair of allele strings, or None when either allele is missing.
+
+    A locus needs both alleles of both people to be comparable, so a half
+    typed locus is dropped rather than half used.
+    """
+    a = _clean(allele_a)
+    b = _clean(allele_b)
+    if a is None or b is None:
+        return None
+    return tuple(sorted([a, b]))  # type: ignore[return-value]
+
+
+def _clean(value) -> Optional[str]:
+    if value is None:
+        return None
+    if isinstance(value, float) and math.isnan(value):
+        return None
+    text = str(value).strip()
+    if text == "" or text.lower() == "nan":
+        return None
+    # A float that is really an integer ('13.0') is written as the integer,
+    # so it matches a frequency table that stores '13'.
+    try:
+        number = float(text)
+    except ValueError:
+        return text
+    if number.is_integer():
+        return str(int(number))
+    return text
+
+
+def shared_alleles(gen1: Genotype, gen2: Genotype) -> set:
+    if gen1 is None or gen2 is None:
+        return set()
+    return set(gen1) & set(gen2)
+
+
+def is_homozygous(gen: Genotype) -> bool:
+    return gen is not None and gen[0] == gen[1]
+
+
+# --------------------------------------------------------------------------
+# Per-locus indices
+# --------------------------------------------------------------------------
+# Each returns the index for one locus, or None when it cannot be computed
+# because an allele is absent from the frequency table. 0.0 means exclusion.
+
+def index_parent_child(locus: str, gen1: Genotype, gen2: Genotype,
+                       freqs: AlleleFrequencies) -> Optional[float]:
+    """Duo parent-child index, no mutation model.
+
+        no shared allele         -> 0        (exclusion)
+        P vs P   (same homozygote)  -> 1 / p
+        P vs PQ  (shared P)         -> 1 / (2p)
+        PQ vs PQ (same alleles)     -> (p + q + 2pq) / (4pq)
+        PQ vs PR (one shared)       -> 1 / (4p)
+    """
+    if gen1 is None or gen2 is None:
+        return None
+
+    shared = shared_alleles(gen1, gen2)
+    if not shared:
+        return 0.0
+
+    homo1, homo2 = is_homozygous(gen1), is_homozygous(gen2)
+    set1, set2 = set(gen1), set(gen2)
+
+    if homo1 and homo2:
+        if gen1[0] != gen2[0]:
+            return 0.0
+        p = freqs.get(locus, gen1[0])
+        return None if not p else 1.0 / p
+
+    if not homo1 and not homo2:
+        if set1 == set2:
+            a, b = sorted(set1)
+            p, q = freqs.get(locus, a), freqs.get(locus, b)
+            if not p or not q:
+                return None
+            return (p + q + 2 * p * q) / (4 * p * q)
+        if len(shared) == 1:
+            p = freqs.get(locus, next(iter(shared)))
+            return None if not p else 1.0 / (4.0 * p)
+        return 0.0
+
+    if homo1 ^ homo2 and len(shared) == 1:
+        p = freqs.get(locus, next(iter(shared)))
+        return None if not p else 1.0 / (2.0 * p)
+
+    return 0.0
+
+
+def index_full_sib(locus: str, gen1: Genotype, gen2: Genotype,
+                   freqs: AlleleFrequencies) -> Optional[float]:
+    """Full sibship index.
+
+        PQ-PQ (same alleles) -> (1 + p + q + 2pq) / (8pq)
+        P-P   (same homozygote) -> (1 + p)^2 / (2p)^2
+        P-PQ  (shared P)        -> (1 + p) / (4p)
+        PQ-PR (one shared)      -> (1 + 2p) / (8p)
+        PQ-RS (no shared)       -> 1/4
+
+    Full siblings are never excluded by a single locus: unlike a parent and
+    child they can share nothing at a locus, so the floor is 1/4, not 0.
+    """
+    if gen1 is None or gen2 is None:
+        return None
+
+    shared = shared_alleles(gen1, gen2)
+    if not shared:
+        return 0.25
+
+    homo1, homo2 = is_homozygous(gen1), is_homozygous(gen2)
+    set1, set2 = set(gen1), set(gen2)
+
+    if homo1 and homo2 and gen1[0] == gen2[0]:
+        p = freqs.get(locus, gen1[0])
+        return None if not p else (1 + p) ** 2 / ((2 * p) ** 2)
+
+    if homo1 ^ homo2 and len(shared) == 1:
+        p = freqs.get(locus, next(iter(shared)))
+        return None if not p else (1 + p) / (4 * p)
+
+    if not homo1 and not homo2:
+        if set1 == set2:
+            a, b = sorted(set1)
+            p, q = freqs.get(locus, a), freqs.get(locus, b)
+            if not p or not q:
+                return None
+            return (1 + p + q + 2 * p * q) / (8 * p * q)
+        if len(shared) == 1:
+            p = freqs.get(locus, next(iter(shared)))
+            return None if not p else (1 + 2 * p) / (8 * p)
+        return 0.25
+
+    return 0.25
+
+
+def index_half_sib(locus: str, gen1: Genotype, gen2: Genotype,
+                   freqs: AlleleFrequencies) -> Optional[float]:
+    """Half sibship index, as written in the original notebook.
+
+        PQ-PQ (same alleles) -> (p + q + 4pq) / (8pq)
+        P-P   (same homozygote) -> 2p / (1 + p)
+        P-PQ  (shared P)        -> (1 + 2p) / (4p)
+        PQ-PR (one shared)      -> (1 + 4p) / (8p)
+        PQ-RS (no shared)       -> 1/2
+
+    Two of these do not agree with `index_avuncular`, which they should -
+    half siblings and avuncular pairs have identical IBD coefficients. See
+    FORMULA_NOTES.
+    """
+    if gen1 is None or gen2 is None:
+        return None
+
+    shared = shared_alleles(gen1, gen2)
+    if not shared:
+        return 0.5
+
+    homo1, homo2 = is_homozygous(gen1), is_homozygous(gen2)
+    set1, set2 = set(gen1), set(gen2)
+
+    if homo1 and homo2 and gen1[0] == gen2[0]:
+        p = freqs.get(locus, gen1[0])
+        return None if not p else 2 * p / (1 + p)
+
+    if homo1 ^ homo2 and len(shared) == 1:
+        p = freqs.get(locus, next(iter(shared)))
+        return None if not p else (1 + 2 * p) / (4 * p)
+
+    if not homo1 and not homo2:
+        if set1 == set2:
+            a, b = sorted(set1)
+            p, q = freqs.get(locus, a), freqs.get(locus, b)
+            if not p or not q:
+                return None
+            return (p + q + 4 * p * q) / (8 * p * q)
+        if len(shared) == 1:
+            p = freqs.get(locus, next(iter(shared)))
+            return None if not p else (1 + 4 * p) / (8 * p)
+        return 0.5
+
+    return 0.5
+
+
+def index_avuncular(locus: str, gen1: Genotype, gen2: Genotype,
+                    freqs: AlleleFrequencies) -> Optional[float]:
+    """Avuncular index: (parent-child index + 1) / 2.
+
+    This is the textbook form for a pair sharing one allele IBD half the
+    time (k0 = k1 = 1/2), which is also what a half-sibling pair is.
+    """
+    pc = index_parent_child(locus, gen1, gen2, freqs)
+    if pc is None:
+        return None
+    return (pc + 1.0) / 2.0
+
+
+INDEX_FUNCTIONS = {
+    PARENT_CHILD: index_parent_child,
+    FULL_SIBLINGS: index_full_sib,
+    HALF_SIBLINGS: index_half_sib,
+    AVUNCULAR: index_avuncular,
+}
+
+
+# --------------------------------------------------------------------------
+# Combined index across loci
+# --------------------------------------------------------------------------
+
+class CombinedIndex:
+    """The result of scoring one pair under one alleged relationship."""
+
+    def __init__(self, table: pd.DataFrame, combined: Optional[float],
+                 probability: Optional[float], used_loci: int,
+                 skipped_loci: int, exclusions: List[str],
+                 relationship: str, prior: float):
+        self.table = table
+        self.combined = combined
+        self.probability = probability
+        self.used_loci = used_loci
+        self.skipped_loci = skipped_loci
+        self.exclusions = exclusions
+        self.relationship = relationship
+        self.prior = prior
+
+    @property
+    def is_exclusion(self) -> bool:
+        return bool(self.exclusions)
+
+    @property
+    def log10_combined(self) -> Optional[float]:
+        if self.combined is None or self.combined <= 0:
+            return None
+        return math.log10(self.combined)
+
+    def __repr__(self) -> str:
+        return ("CombinedIndex(%s, combined=%r, probability=%r, loci=%d)"
+                % (self.relationship, self.combined, self.probability,
+                   self.used_loci))
+
+
+def combined_index(genotypes: Dict[str, Tuple[Genotype, Genotype]],
+                   relationship: str,
+                   freqs: AlleleFrequencies,
+                   loci: Optional[Sequence[str]] = None,
+                   prior: float = 0.5) -> CombinedIndex:
+    """Score every locus, then combine.
+
+    `genotypes` maps a locus to (person 1 genotype, person 2 genotype).
+    A locus is skipped when either genotype is incomplete, or when an allele
+    is absent from the frequency table - its index is unknown, and treating
+    unknown as neutral would quietly invent evidence.
+    """
+    if relationship not in INDEX_FUNCTIONS:
+        raise ValueError("Unknown alleged relationship: %r" % (relationship,))
+    index_fn = INDEX_FUNCTIONS[relationship]
+    order = list(loci) if loci is not None else list(genotypes)
+
+    rows = []
+    product = 1.0
+    used = 0
+    skipped = 0
+    exclusions: List[str] = []
+
+    for locus in order:
+        gen1, gen2 = genotypes.get(locus, (None, None))
+        value = index_fn(locus, gen1, gen2, freqs) if (
+            gen1 is not None and gen2 is not None) else None
+
+        if value is None:
+            skipped += 1
+            status = "not typed" if (gen1 is None or gen2 is None) else "no frequency"
+        else:
+            used += 1
+            product *= value
+            status = "exclusion" if value == 0.0 else "used"
+            if value == 0.0:
+                exclusions.append(locus)
+
+        rows.append({
+            "Locus": locus,
+            "P1": _format_genotype(gen1),
+            "P2": _format_genotype(gen2),
+            "Index": value,
+            "Status": status,
+        })
+
+    table = pd.DataFrame(rows, columns=["Locus", "P1", "P2", "Index", "Status"])
+
+    if used == 0:
+        return CombinedIndex(table, None, None, 0, skipped, exclusions,
+                             relationship, prior)
+
+    combined = 0.0 if exclusions else product
+    return CombinedIndex(table, combined,
+                         probability_of_relationship(combined, prior),
+                         used, skipped, exclusions, relationship, prior)
+
+
+def probability_of_relationship(combined: Optional[float],
+                                prior: float = 0.5) -> Optional[float]:
+    """Posterior probability from a combined index.
+
+    At the conventional prior of 0.5 this is CPI / (CPI + 1). The prior is
+    a choice, not a result: it is reported alongside the number so the
+    reader can see what was assumed.
+    """
+    if combined is None:
+        return None
+    if combined == 0:
+        return 0.0
+    if not 0 < prior < 1:
+        raise ValueError("Prior must be between 0 and 1, got %r" % (prior,))
+    odds = prior / (1 - prior)
+    posterior_odds = combined * odds
+    if math.isinf(posterior_odds):
+        return 1.0
+    return posterior_odds / (posterior_odds + 1.0)
+
+
+def format_probability(probability: Optional[float], minimum: int = 4,
+                       cap: int = 12) -> str:
+    """Render a posterior probability without ever rounding it to 100%.
+
+    A combined index of 10^14 gives a probability that is not 1 but is
+    indistinguishable from it at four decimal places. Printing "100%" would
+    state certainty the arithmetic does not support, so the number of
+    decimals grows with the evidence instead.
+    """
+    if probability is None:
+        return "-"
+    if probability <= 0:
+        return "0%"
+    bound = "> " + ("%." + str(cap) + "f%%") % (100 * (1 - 10.0 ** -(cap + 2)))
+    remainder = 1.0 - probability
+    if remainder <= 0:
+        # Beyond double precision: state a bound rather than printing 100%.
+        return bound
+    decimals = max(minimum, int(math.ceil(-math.log10(remainder))) + 1)
+    decimals = min(decimals, cap)
+    text = ("%." + str(decimals) + "f") % (100 * probability)
+    # Rounding at the cap can still reach 100. Fall back to a bound rather
+    # than print a certainty the evidence does not support.
+    if float(text) >= 100.0:
+        return bound
+    return text + "%"
+
+
+def _format_genotype(gen: Genotype) -> str:
+    return "" if gen is None else "%s, %s" % gen
+
+
+def genotypes_from_frame(frame: pd.DataFrame, loci: Sequence[str],
+                         p1_a: str = "P1 A", p1_b: str = "P1 B",
+                         p2_a: str = "P2 A", p2_b: str = "P2 B",
+                         locus_column: str = "Locus",
+                         ) -> Dict[str, Tuple[Genotype, Genotype]]:
+    """Turn an edited allele grid into the mapping `combined_index` wants."""
+    lookup = {str(row[locus_column]).strip(): row for _, row in frame.iterrows()}
+    out: Dict[str, Tuple[Genotype, Genotype]] = {}
+    for locus in loci:
+        row = lookup.get(locus)
+        if row is None:
+            out[locus] = (None, None)
+            continue
+        out[locus] = (normalize_genotype(row.get(p1_a), row.get(p1_b)),
+                      normalize_genotype(row.get(p2_a), row.get(p2_b)))
+    return out
+
+
+# --------------------------------------------------------------------------
+# Notes on the formulas
+# --------------------------------------------------------------------------
+
+FORMULA_NOTES = """\
+Three of the sibling formulas above do not match the standard derivation
+LR = k0 + k1*X + k2*Y, where X is the parent-child index at that locus.
+
+  Half siblings, P-P (same homozygote)
+      here       2p / (1 + p)
+      derivation (1 + p) / (2p)      - the reciprocal
+
+  Half siblings, PQ-PQ (same alleles)
+      here       (p + q + 4pq) / (8pq)
+      derivation (p + q + 6pq) / (8pq)
+
+  Full siblings, PQ-PQ (same alleles)
+      here       (1 + p + q + 2pq) / (8pq)
+      derivation (1 + p + q + 4pq) / (8pq)
+
+The first matters most. Half siblings and avuncular pairs have identical IBD
+coefficients (k0 = k1 = 1/2, k2 = 0), so index_half_sib and index_avuncular
+must agree at every locus - and with 2p/(1+p) they do not. At a common
+allele (p = 0.3) the half-sibling formula returns 0.46, i.e. evidence
+*against* the relationship, where the avuncular formula returns 2.17 in
+favour of it.
+
+These are reproduced as the research wrote them rather than corrected, so
+the app matches the notebook. tests/test_paternity.py pins each case, and
+test_half_sib_and_avuncular_disagree_as_the_notebook_wrote_them documents
+the divergence so it cannot change unnoticed.
+"""

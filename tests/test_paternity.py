@@ -1,0 +1,380 @@
+"""Tests for the per-locus indices, the combined index and the probability.
+
+These pin the formulas to what the original Colab notebook computed. Where
+the research departs from the textbook derivation, the test records the
+departure rather than asserting the textbook value - the point is that the
+app and the notebook agree, and that nobody changes either by accident.
+"""
+
+import math
+
+import pandas as pd
+import pytest
+
+from kinship import paternity as P
+
+
+@pytest.fixture
+def freqs():
+    """A small table with round numbers, so expected values stay readable."""
+    return P.AlleleFrequencies(pd.DataFrame({
+        "Loci": ["TEST"] * 5 + ["TEST", "OTHER"],
+        "Allele": ["10", "11", "12", "13", "15.3", "Hobs", "10"],
+        "Frequency": [0.5, 0.25, 0.125, 0.125, 0.1, 0.78, 0.4],
+    }))
+
+
+# --------------------------------------------------------------------------
+# Frequency lookup
+# --------------------------------------------------------------------------
+
+def test_an_allele_in_the_table_is_found(freqs):
+    assert freqs.get("TEST", "10") == 0.5
+
+
+def test_a_microvariant_is_not_confused_with_its_whole_number(freqs):
+    """15.3 and 15 are different alleles. Rounding them together would
+    silently score a profile against the wrong frequency."""
+    assert freqs.get("TEST", "15.3") == 0.1
+    assert freqs.get("TEST", "15") is None
+
+
+def test_a_whole_number_written_as_a_float_still_matches(freqs):
+    assert freqs.get("TEST", "10.0") == 0.5
+
+
+def test_an_allele_absent_from_the_table_returns_none(freqs):
+    assert freqs.get("TEST", "99") is None
+
+
+def test_summary_statistic_rows_are_not_treated_as_alleles(freqs):
+    """Hobs, PI, PPE and HWE sit in the same column as the alleles in the
+    source document. Reading one as an allele would invent a frequency."""
+    assert freqs.get("TEST", "Hobs") is None
+
+
+# --------------------------------------------------------------------------
+# Genotype handling
+# --------------------------------------------------------------------------
+
+def test_a_genotype_needs_both_alleles():
+    assert P.normalize_genotype("12", "") is None
+    assert P.normalize_genotype(None, "12") is None
+    assert P.normalize_genotype(float("nan"), "12") is None
+
+
+def test_genotype_order_does_not_matter():
+    assert P.normalize_genotype("13", "11") == P.normalize_genotype("11", "13")
+
+
+def test_a_float_allele_is_written_as_an_integer():
+    """st.data_editor hands back 13.0 for a typed 13; the frequency table
+    stores '13'."""
+    assert P.normalize_genotype(13.0, 15.0) == ("13", "15")
+
+
+# --------------------------------------------------------------------------
+# Parent-child index
+# --------------------------------------------------------------------------
+
+def test_parent_child_with_no_shared_allele_is_an_exclusion(freqs):
+    gen1 = P.normalize_genotype("10", "11")
+    gen2 = P.normalize_genotype("12", "13")
+    assert P.index_parent_child("TEST", gen1, gen2, freqs) == 0.0
+
+
+def test_parent_child_shared_homozygote(freqs):
+    gen = P.normalize_genotype("11", "11")
+    assert P.index_parent_child("TEST", gen, gen, freqs) == pytest.approx(1 / 0.25)
+
+
+def test_parent_child_homozygote_against_heterozygote(freqs):
+    gen1 = P.normalize_genotype("11", "11")
+    gen2 = P.normalize_genotype("11", "12")
+    assert P.index_parent_child("TEST", gen1, gen2, freqs) == pytest.approx(
+        1 / (2 * 0.25))
+
+
+def test_parent_child_identical_heterozygotes(freqs):
+    gen = P.normalize_genotype("11", "12")
+    p, q = 0.25, 0.125
+    assert P.index_parent_child("TEST", gen, gen, freqs) == pytest.approx(
+        (p + q + 2 * p * q) / (4 * p * q))
+
+
+def test_parent_child_one_shared_allele(freqs):
+    gen1 = P.normalize_genotype("11", "12")
+    gen2 = P.normalize_genotype("11", "13")
+    assert P.index_parent_child("TEST", gen1, gen2, freqs) == pytest.approx(
+        1 / (4 * 0.25))
+
+
+def test_a_rare_shared_allele_gives_a_larger_index(freqs):
+    """The whole point of weighting by frequency: sharing something rare is
+    stronger evidence than sharing something common."""
+    common = P.index_parent_child(
+        "TEST", P.normalize_genotype("10", "10"),
+        P.normalize_genotype("10", "10"), freqs)
+    rare = P.index_parent_child(
+        "TEST", P.normalize_genotype("12", "12"),
+        P.normalize_genotype("12", "12"), freqs)
+    assert rare > common
+
+
+def test_an_allele_with_no_frequency_makes_the_locus_unusable(freqs):
+    gen1 = P.normalize_genotype("99", "99")
+    gen2 = P.normalize_genotype("99", "99")
+    assert P.index_parent_child("TEST", gen1, gen2, freqs) is None
+
+
+# --------------------------------------------------------------------------
+# Sibling indices
+# --------------------------------------------------------------------------
+
+def test_full_siblings_are_never_excluded_by_one_locus(freqs):
+    """Unlike a parent and child, full siblings can share nothing at a
+    locus, so the index floors at 1/4 instead of dropping to 0."""
+    gen1 = P.normalize_genotype("10", "11")
+    gen2 = P.normalize_genotype("12", "13")
+    assert P.index_full_sib("TEST", gen1, gen2, freqs) == 0.25
+
+
+def test_half_siblings_floor_at_one_half(freqs):
+    gen1 = P.normalize_genotype("10", "11")
+    gen2 = P.normalize_genotype("12", "13")
+    assert P.index_half_sib("TEST", gen1, gen2, freqs) == 0.5
+
+
+def test_full_sibling_shared_homozygote(freqs):
+    gen = P.normalize_genotype("11", "11")
+    p = 0.25
+    assert P.index_full_sib("TEST", gen, gen, freqs) == pytest.approx(
+        (1 + p) ** 2 / ((2 * p) ** 2))
+
+
+def test_avuncular_is_one_plus_the_parent_child_index_halved(freqs):
+    gen1 = P.normalize_genotype("11", "12")
+    gen2 = P.normalize_genotype("11", "13")
+    pc = P.index_parent_child("TEST", gen1, gen2, freqs)
+    assert P.index_avuncular("TEST", gen1, gen2, freqs) == pytest.approx(
+        (pc + 1) / 2)
+
+
+def test_avuncular_on_an_excluded_locus_is_one_half(freqs):
+    """An exclusion for a parent and child is merely uninformative for an
+    aunt and nephew: they need share nothing."""
+    gen1 = P.normalize_genotype("10", "11")
+    gen2 = P.normalize_genotype("12", "13")
+    assert P.index_avuncular("TEST", gen1, gen2, freqs) == 0.5
+
+
+def test_half_sib_and_avuncular_disagree_as_the_notebook_wrote_them(freqs):
+    """Half siblings and avuncular pairs share identical IBD coefficients,
+    so these two functions ought to agree at every locus. In the research's
+    formulas they do not, in two of the five genotype patterns.
+
+    This test does not assert which is right. It pins the divergence so it
+    cannot disappear or widen without somebody deciding to change it. See
+    paternity.FORMULA_NOTES.
+    """
+    gen = P.normalize_genotype("11", "11")          # P-P, same homozygote
+    half = P.index_half_sib("TEST", gen, gen, freqs)
+    avuncular = P.index_avuncular("TEST", gen, gen, freqs)
+
+    p = 0.25
+    assert half == pytest.approx(2 * p / (1 + p))    # the notebook's formula
+    assert avuncular == pytest.approx((1 / p + 1) / 2)
+    assert half < 1 < avuncular                      # they point opposite ways
+
+
+def test_half_sib_and_avuncular_agree_where_the_formulas_coincide(freqs):
+    """Three of the five patterns do match, which is why the divergence is
+    easy to miss."""
+    gen1 = P.normalize_genotype("11", "12")
+    gen2 = P.normalize_genotype("11", "13")
+    assert P.index_half_sib("TEST", gen1, gen2, freqs) == pytest.approx(
+        P.index_avuncular("TEST", gen1, gen2, freqs))
+
+
+# --------------------------------------------------------------------------
+# Combined index
+# --------------------------------------------------------------------------
+
+def _genotypes(pairs):
+    return {locus: (P.normalize_genotype(*a), P.normalize_genotype(*b))
+            for locus, a, b in pairs}
+
+
+def test_the_combined_index_is_the_product_of_the_loci(freqs):
+    genos = _genotypes([
+        ("TEST", ("11", "11"), ("11", "11")),
+        ("OTHER", ("10", "10"), ("10", "10")),
+    ])
+    result = P.combined_index(genos, P.PARENT_CHILD, freqs)
+    assert result.used_loci == 2
+    assert result.combined == pytest.approx((1 / 0.25) * (1 / 0.4))
+
+
+def test_one_excluded_locus_zeroes_the_whole_index(freqs):
+    """An exclusion is categorical. Twenty-three loci in favour cannot
+    outvote one locus saying the relationship is impossible."""
+    genos = _genotypes([
+        ("TEST", ("11", "11"), ("11", "11")),
+        ("OTHER", ("10", "10"), ("11", "11")),
+    ])
+    result = P.combined_index(genos, P.PARENT_CHILD, freqs)
+    assert result.is_exclusion
+    assert result.exclusions == ["OTHER"]
+    assert result.combined == 0.0
+    assert result.probability == 0.0
+
+
+def test_untyped_loci_are_skipped_not_counted_as_neutral(freqs):
+    genos = _genotypes([
+        ("TEST", ("11", "11"), ("11", "11")),
+        ("OTHER", ("", ""), ("10", "10")),
+    ])
+    result = P.combined_index(genos, P.PARENT_CHILD, freqs)
+    assert result.used_loci == 1
+    assert result.skipped_loci == 1
+    assert result.combined == pytest.approx(1 / 0.25)
+
+
+def test_a_locus_with_no_frequency_is_skipped(freqs):
+    genos = _genotypes([
+        ("TEST", ("11", "11"), ("11", "11")),
+        ("OTHER", ("99", "99"), ("99", "99")),
+    ])
+    result = P.combined_index(genos, P.PARENT_CHILD, freqs)
+    assert result.used_loci == 1
+    assert result.skipped_loci == 1
+    assert "no frequency" in set(result.table["Status"])
+
+
+def test_nothing_typed_gives_no_index_rather_than_one(freqs):
+    """An empty product is 1.0, which would read as a neutral result from a
+    blank form. It has to come back as 'no answer' instead."""
+    genos = _genotypes([("TEST", ("", ""), ("", ""))])
+    result = P.combined_index(genos, P.PARENT_CHILD, freqs)
+    assert result.combined is None
+    assert result.probability is None
+    assert result.used_loci == 0
+
+
+def test_the_table_has_one_row_per_locus_in_the_order_given(freqs):
+    genos = _genotypes([
+        ("TEST", ("11", "11"), ("11", "11")),
+        ("OTHER", ("10", "10"), ("10", "10")),
+    ])
+    result = P.combined_index(genos, P.PARENT_CHILD, freqs,
+                              loci=["OTHER", "TEST"])
+    assert list(result.table["Locus"]) == ["OTHER", "TEST"]
+
+
+def test_an_unknown_relationship_is_refused(freqs):
+    with pytest.raises(ValueError):
+        P.combined_index({}, "Cousins", freqs)
+
+
+# --------------------------------------------------------------------------
+# Probability
+# --------------------------------------------------------------------------
+
+def test_probability_at_a_prior_of_one_half(freqs):
+    assert P.probability_of_relationship(9.0) == pytest.approx(0.9)
+    assert P.probability_of_relationship(1.0) == pytest.approx(0.5)
+
+
+def test_an_excluded_pair_has_probability_zero():
+    assert P.probability_of_relationship(0.0) == 0.0
+
+
+def test_the_prior_changes_the_answer():
+    """A combined index of 1 is no evidence either way, so the posterior is
+    just the prior - which is the clearest demonstration that the prior is
+    an assumption the reader is entitled to see."""
+    assert P.probability_of_relationship(1.0, prior=0.1) == pytest.approx(0.1)
+    assert P.probability_of_relationship(1.0, prior=0.9) == pytest.approx(0.9)
+
+
+def test_a_large_index_approaches_but_never_reaches_certainty():
+    assert P.probability_of_relationship(1e9) < 1.0
+    assert P.probability_of_relationship(1e9) > 0.999999
+
+
+def test_an_impossible_prior_is_refused():
+    with pytest.raises(ValueError):
+        P.probability_of_relationship(10.0, prior=0.0)
+
+
+def test_log10_of_the_combined_index(freqs):
+    genos = _genotypes([("TEST", ("11", "11"), ("11", "11"))])
+    result = P.combined_index(genos, P.PARENT_CHILD, freqs)
+    assert result.log10_combined == pytest.approx(math.log10(4.0))
+
+
+def test_an_exclusion_has_no_log(freqs):
+    genos = _genotypes([("TEST", ("10", "11"), ("12", "13"))])
+    result = P.combined_index(genos, P.PARENT_CHILD, freqs)
+    assert result.log10_combined is None
+
+
+# --------------------------------------------------------------------------
+# The shipped frequency table
+# --------------------------------------------------------------------------
+
+def test_the_shipped_table_loads_and_covers_the_kit():
+    from kinship import simulate
+
+    freqs = P.AlleleFrequencies.from_csv()
+    missing = [l for l in simulate.DEFAULT_LOCI if not freqs.covers(l)]
+    assert missing == [], "frequency table is missing kit loci: %s" % missing
+
+
+def test_every_locus_in_the_shipped_table_sums_to_one():
+    """Frequencies that do not sum to 1 would bias every index computed
+    from that locus."""
+    freqs = P.AlleleFrequencies.from_csv()
+    sums = freqs.frame.groupby("Locus")["Frequency"].sum()
+    assert sums.min() == pytest.approx(1.0, abs=1e-6)
+    assert sums.max() == pytest.approx(1.0, abs=1e-6)
+
+
+def test_the_relationship_labels_map_onto_model_classes():
+    from kinship.features import RELATIONSHIPS
+
+    for label, cls in P.RELATIONSHIP_TO_CLASS.items():
+        assert label in P.ALLEGED_RELATIONSHIPS
+        assert cls in RELATIONSHIPS
+
+
+# --------------------------------------------------------------------------
+# Reporting the probability
+# --------------------------------------------------------------------------
+
+def test_a_strong_probability_is_never_printed_as_one_hundred_percent():
+    """A combined index of 10^14 is overwhelming but it is not certainty.
+    Printing '100%' would claim something the arithmetic cannot support, so
+    the decimals grow with the evidence instead."""
+    text = P.format_probability(1.47428e14 / (1.47428e14 + 1))
+    assert not text.startswith("100")
+    assert text.startswith("99.9999")
+
+
+def test_an_ordinary_probability_keeps_four_decimals():
+    assert P.format_probability(0.9) == "90.0000%"
+    assert P.format_probability(0.5) == "50.0000%"
+
+
+def test_an_exclusion_prints_as_zero():
+    assert P.format_probability(0.0) == "0%"
+
+
+def test_no_probability_prints_as_a_dash():
+    assert P.format_probability(None) == "-"
+
+
+def test_a_probability_beyond_double_precision_is_reported_as_a_bound():
+    """1 - p underflows to 0 here. Saying '> 99.99...' is honest; saying
+    '100%' is not."""
+    assert P.format_probability(1.0).startswith(">")
