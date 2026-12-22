@@ -26,7 +26,7 @@ from kinship import report as R  # noqa: E402
 from kinship import simulate  # noqa: E402
 from kinship import ui  # noqa: E402
 
-ui.setup("Case analysis")
+ui.setup("Relationship testing")
 
 GRID_KEY = "case_grid"
 RESULT_KEY = "case_result"
@@ -57,17 +57,22 @@ def _profiles(frame):
     return p1, p2
 
 
-st.title("Case analysis")
+st.title("Relationship testing")
 st.caption(
     "Enter the allele calls, choose the alleged relationship, and submit. "
     "The report appears below on this page."
 )
 
-ui.simulated_data_banner()
-
 bundle = ui.get_bundle()
-model_ready = ui.model_status(bundle)
 loci = ui.active_loci(bundle)
+
+# The standing notices about simulated data and demo artefacts live on the
+# project page, where they can be read once rather than repeated above every
+# form. What stays here is the one message this page cannot work without: a
+# missing model is a broken page, not a disclaimer.
+model_ready = bundle.ready
+if not model_ready:
+    ui.model_status(bundle)
 
 # ---------------------------------------------------------------------------
 # Which population the allele frequencies come from
