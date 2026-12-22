@@ -138,12 +138,12 @@ claiming either way**:
 | Method | Accuracy | F1 weighted | F1 macro | second-degree F1 |
 | --- | --- | --- | --- | --- |
 | XGBoost (demo) | 0.929 | 0.9284 | 0.9388 | 0.860 |
-| Likelihood ratio | 0.929 | **0.9302** | **0.9413** | **0.874** |
+| Likelihood ratio | 0.929 | **0.9296** | **0.9404** | **0.869** |
 
 ![Model against the likelihood ratio](screenshots/lr-benchmark.jpg)
 
 Identical accuracy; the LR marginally ahead on both F1 measures. Across 183
-pairs a weighted-F1 gap of 0.002 is one or two pairs, which is noise rather
+pairs a weighted-F1 gap of 0.001 is one pair, which is noise rather
 than a difference - the notebook runs McNemar's test on the paired predictions
 so the full study can say that with a number attached. Both methods are perfect
 on parent-child, and both lose the same ground on second-degree pairs.
@@ -159,6 +159,62 @@ forensic scientist asks: against what baseline?
 
 The verdict line in the app is computed from the gap, so it will report a loss
 if the full study produces one. Nothing here is hard-coded to say the model won.
+
+## Three errors in the index arithmetic
+
+Building the casework page meant porting the per-locus index formulas out of
+the notebook. They are written piecewise - one expression per genotype
+pattern, five patterns per relationship - and each expression is a
+simplification of the same underlying quantity:
+
+```
+LR = [k0*P(G2) + k1*P(G2 | G1, one allele IBD) + k2*P(G2 | G1, both)] / P(G2)
+```
+
+with `(k0, k1, k2)` the probability the pair shares 0, 1 or 2 alleles
+identical by descent. **A simplification can be wrong in one cell while the
+other four stay right**, which is why the three errors below all survived
+review and produced output that looked entirely reasonable.
+
+| Where | Was | Should be |
+| --- | --- | --- |
+| Parent-child, PQ vs PQ | `(p + q + 2pq) / (4pq)` | `(p + q) / (4pq)` |
+| Half siblings, P vs P | `2p / (1 + p)` | `(1 + p) / (2p)` |
+| LR benchmark, person 2 homozygous | one-IBD term doubled | not doubled |
+
+The half-sibling case is the clearest. At `p = 0.2` the old expression
+returned **0.33 where the index is 3.0** - a locus where both people are
+homozygous for the same allele is positive evidence of a shared parent, and it
+was being scored nine-fold in the opposite direction. It survived because loci
+like that are uncommon across a 24-locus panel: over 200 simulated
+half-sibling pairs only 8.3% of loci changed, and the combined index moved by
+a median of 1.19x. The totals still pointed the right way, so nothing looked
+broken. The worst single pair moved by 1498x.
+
+The parent-child cell was subtler still - exactly 1/2 too large, and because
+the half-sibling and avuncular indices are `(PI + 1)/2`, they quietly
+inherited half of it. Correcting it lowers **every** combined paternity index,
+to a median 0.825 of its former value. The app had been overstating paternity
+evidence by up to 2.4x.
+
+I also got one of these wrong myself. My first attempt recorded the
+full-sibling formula as divergent, having derived the "correct" value from the
+parent-child cell while that was still wrong. The full-sibling expressions
+were right all along; my check had inherited the very fault it was looking
+for.
+
+**So the guard is no longer algebra.**
+`tests/test_against_first_principles.py` recomputes the LR straight from the
+IBD coefficients, shares no code with the implementation, and checks all four
+relationships over every genotype combination in both orders. Three
+independent things now agree: first principles, the identity between the
+half-sibling and avuncular indices, and an accredited laboratory's published
+report, which the suite reproduces exactly - CRI 0.6705, relatedness 40.1%,
+unchanged before and after the corrections.
+
+The lesson is not that the formulas were hard. It is that **a derived
+check is worthless if it shares an assumption with the thing it checks**, and
+the only way to know is to recompute from a definition that shares nothing.
 
 ## What I found rebuilding it
 

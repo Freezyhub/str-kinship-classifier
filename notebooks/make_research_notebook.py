@@ -1368,7 +1368,10 @@ def locus_lr(g1, g2, locus, relationship):
         return 0.5 * ((a1 == x) + (a2 == x))
 
     if b1 == b2:
-        t = 2.0 * transmitted(b1) * pb1
+        # Person 2 is homozygous: the inherited allele must be that one, and
+        # the other copy is drawn from the population. No factor of 2 - there
+        # is only one way to make this genotype, unlike the heterozygous case.
+        t = transmitted(b1) * pb1
     else:
         t = transmitted(b1) * pb2 + transmitted(b2) * pb1
     term1 = t / p_g2 if p_g2 > 0 else 0.0

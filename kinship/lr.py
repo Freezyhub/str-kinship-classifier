@@ -166,15 +166,22 @@ def _genotype_probability(pa: float, pb: float, homozygous: bool) -> float:
 
 
 def locus_lr(g1, g2, freqs: AlleleFrequencies, locus: str,
-             relationship: str) -> Optional[float]:
-    """Likelihood ratio at one locus. None when either genotype is missing."""
+             relationship: str = None, coefficients=None) -> Optional[float]:
+    """Likelihood ratio at one locus. None when either genotype is missing.
+
+    Give either a named relationship or an explicit (k0, k1, k2). This is the
+    only implementation of the per-locus LR in the package: a second copy once
+    lived in _log10_lr_with_coefficients and drifted, doubling the one-IBD
+    term whenever person 2 was homozygous.
+    """
     a, b = g1
     c, d = g2
     if any(v is None or (isinstance(v, float) and math.isnan(v)) for v in (a, b, c, d)):
         return None
 
     a, b, c, d = float(a), float(b), float(c), float(d)
-    k0, k1, k2 = IBD_COEFFICIENTS[relationship]
+    k0, k1, k2 = coefficients if coefficients is not None \
+        else IBD_COEFFICIENTS[relationship]
 
     p_c = freqs.freq(locus, c)
     p_d = freqs.freq(locus, d)
@@ -352,7 +359,6 @@ def classify_pair(p1: Dict[str, tuple], p2: Dict[str, tuple],
 
 def _log10_lr_with_coefficients(p1, p2, freqs, loci, coefficients) -> float:
     """Combined log10 LR for arbitrary (k0, k1, k2). -inf marks an exclusion."""
-    k0, k1, k2 = coefficients
     total = 0.0
     for locus in loci:
         g1 = p1.get(locus, (None, None))
@@ -360,24 +366,9 @@ def _log10_lr_with_coefficients(p1, p2, freqs, loci, coefficients) -> float:
         if any(x is None or pd.isna(x) for x in (*g1, *g2)):
             continue
 
-        a1, a2 = float(g1[0]), float(g1[1])
-        b1, b2 = float(g2[0]), float(g2[1])
-        pb1, pb2 = freqs.freq(locus, b1), freqs.freq(locus, b2)
-        p_g2 = _genotype_probability(pb1, pb2, b1 == b2)
-        if p_g2 <= 0:
+        value = locus_lr(g1, g2, freqs, locus, coefficients=coefficients)
+        if value is None:
             continue
-
-        def transmitted(x):
-            return 0.5 * ((a1 == x) + (a2 == x))
-
-        if b1 == b2:
-            shared_one = 2.0 * transmitted(b1) * pb1
-        else:
-            shared_one = transmitted(b1) * pb2 + transmitted(b2) * pb1
-
-        identical = 1.0 if sorted([a1, a2]) == sorted([b1, b2]) else 0.0
-        value = k0 + k1 * (shared_one / p_g2) + k2 * (identical / p_g2)
-
         if value <= 0:
             return float("-inf")
         total += math.log10(value)
