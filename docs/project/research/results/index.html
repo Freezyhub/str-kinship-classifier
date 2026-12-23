@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Results - STR kinship classification</title>
+<meta name="description" content="Explainable machine learning for STR-based kinship classification, benchmarked against the forensic likelihood ratio. Simulated data; not validated for forensic use.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+:root {
+  --ink: #191919; --soft: #6b7280; --line: #e4e7eb; --panel: #ffffff;
+  --accent: #257de0; --accent2: #f47230;
+  --font: 'Inter', 'Source Sans Pro', 'Segoe UI', system-ui, sans-serif;
+  --mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; font-family: var(--font); color: var(--ink);
+       background: #fff; line-height: 1.6; }
+.wrap { width: min(820px, 100% - 40px); margin: 0 auto; }
+
+/* The card keeps its white panel on every surface it is shown; the page
+   does the same, so arriving here from the card changes nothing but the
+   amount of text. The only colour either carries is the accent. */
+header.top { background: var(--panel);
+             border-bottom: 1px solid var(--line); padding: 44px 0 36px; }
+.eyebrow { font: 600 12px/1 var(--mono); letter-spacing: .14em;
+           text-transform: uppercase; color: var(--accent); margin: 0 0 14px; }
+h1 { font-size: clamp(27px, 4vw, 40px); line-height: 1.12; margin: 0 0 14px;
+     letter-spacing: -.02em; }
+.back { display: inline-block; margin-top: 22px; font-size: 14px;
+        color: var(--accent); text-decoration: none; font-weight: 600; }
+.back:hover { text-decoration: underline; }
+
+.banner { margin: 24px 0 0; padding-top: 16px;
+          border-top: 1px solid var(--line);
+          color: var(--soft); font-size: 13.5px; max-width: 62ch; }
+
+nav.toc { margin: 30px 0 0; padding: 0; display: flex; flex-wrap: wrap;
+          gap: 8px; list-style: none; }
+nav.toc a { font-size: 13.5px; text-decoration: none; color: var(--soft);
+            border: 1px solid var(--line); border-radius: 999px;
+            padding: 5px 13px; background: #fff; }
+nav.toc a:hover { color: var(--accent); border-color: var(--accent); }
+
+section { padding: 40px 0 4px; border-top: 1px solid var(--line);
+          margin-top: 40px; }
+section:first-of-type { border-top: 0; margin-top: 0; }
+h2 { font-size: 25px; margin: 0 0 20px; letter-spacing: -.01em; }
+h3 { font-size: 17px; margin: 30px 0 10px; }
+h4 { font-size: 15px; margin: 0 0 4px; }
+p { margin: 0 0 14px; }
+code { font-family: var(--mono); font-size: .9em; background: #f4f6f8;
+       padding: 1.5px 5px; border-radius: 4px; }
+.note { color: var(--soft); font-size: 14px; }
+.warn { border-left: 2px solid var(--line); color: var(--soft);
+        padding: 2px 0 2px 14px; font-size: 14.5px; }
+ul { margin: 0 0 14px; padding-left: 20px; }
+li { margin-bottom: 7px; }
+
+.tiles { display: grid; gap: 12px; margin: 0 0 18px;
+         grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); }
+.tile { border: 1px solid var(--line); border-radius: 12px; padding: 15px 16px;
+        background: var(--panel); }
+.tile b { display: block; font-size: 25px; letter-spacing: -.02em;
+          color: var(--accent); line-height: 1.1; }
+.tile span { display: block; font-size: 13.5px; font-weight: 600;
+             margin-top: 3px; }
+.tile em { display: block; font-size: 12.5px; color: var(--soft);
+           font-style: normal; margin-top: 2px; }
+
+.stages { list-style: none; counter-reset: s; margin: 0 0 18px; padding: 0; }
+.stages li { counter-increment: s; position: relative; padding: 0 0 16px 40px;
+             border-left: 2px solid var(--line); margin-left: 13px; }
+.stages li:last-child { border-left-color: transparent; padding-bottom: 0; }
+.stages li::before { content: counter(s); position: absolute; left: -14px;
+    top: 0; width: 26px; height: 26px; border-radius: 50%;
+    background: var(--accent); color: #fff; font-size: 13px; font-weight: 600;
+    display: grid; place-items: center; }
+.stages p { color: var(--soft); font-size: 14.5px; margin: 0; }
+
+.funnel { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 18px; }
+.step { flex: 1 1 110px; border: 1px solid var(--line); border-radius: 10px;
+        padding: 12px 14px; background: var(--panel); }
+.step b { display: block; font-size: 20px; color: var(--accent);
+          letter-spacing: -.02em; }
+.step span { font-size: 12.5px; color: var(--soft); }
+
+.scroll { overflow-x: auto; margin: 0 0 16px; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+.grid th, .grid td { border: 1px solid var(--line); padding: 8px 11px;
+                     text-align: left; white-space: nowrap; }
+.grid thead th { background: #f7f9fb; font-size: 12.5px; color: var(--soft);
+                 text-transform: uppercase; letter-spacing: .05em; }
+.grid tbody th { font-weight: 600; }
+.pairs { margin: 0 0 16px; }
+.pairs th, .pairs td { border-bottom: 1px solid var(--line); padding: 9px 0;
+                       text-align: left; vertical-align: top; }
+.pairs thead th { font-size: 12.5px; color: var(--soft);
+                  text-transform: uppercase; letter-spacing: .05em; }
+.pairs tbody th { width: 34%; padding-right: 16px; font-weight: 600; }
+.pairs tbody td { color: var(--soft); }
+
+figure { margin: 0 0 18px; }
+figure img { width: 100%; height: auto; border: 1px solid var(--line);
+             border-radius: 10px; background: #fff; }
+figcaption { font-size: 13.5px; color: var(--soft); margin-top: 8px; }
+
+details { border: 1px solid var(--line); border-radius: 10px; margin: 0 0 16px;
+          background: var(--panel); }
+summary { cursor: pointer; padding: 12px 16px; font-weight: 600;
+          font-size: 14.5px; }
+details .inner { padding: 0 16px 8px; }
+
+.formula { font-family: var(--mono); font-size: 14px; background: #f7f9fb;
+           border: 1px solid var(--line); border-radius: 10px;
+           padding: 13px 16px; margin: 0 0 12px; overflow-x: auto; }
+.loci { font-family: var(--mono); font-size: 13px; color: var(--soft);
+        background: #f7f9fb; border: 1px solid var(--line);
+        border-radius: 10px; padding: 13px 16px; margin: 0 0 16px;
+        word-spacing: .2em; }
+
+footer.end { margin-top: 52px; border-top: 1px solid var(--line);
+             background: #fafbfc; padding: 30px 0; }
+.links { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 16px; }
+.links a { font-size: 14px; font-weight: 600; text-decoration: none;
+           color: #fff; background: var(--ink); border-radius: 9px;
+           padding: 9px 16px; }
+.links a.ghost { background: #fff; color: var(--ink);
+                 border: 1px solid var(--line); }
+footer.end p { font-size: 13px; color: var(--soft); margin: 0; }
+
+@media (max-width: 620px) {
+  .pairs tbody th { width: auto; display: block; padding-bottom: 2px; }
+  .pairs tbody td { display: block; padding-top: 0; }
+  .grid th, .grid td { white-space: normal; }
+}
+
+.skip { position: absolute; left: -9999px; }
+.skip:focus { left: 12px; top: 12px; z-index: 9; background: #fff;
+              padding: 9px 14px; border: 1px solid var(--line);
+              border-radius: 8px; }
+
+.shell { display: flex; align-items: flex-start; }
+
+aside.side { width: 268px; flex: none; position: sticky; top: 0;
+             height: 100vh; overflow-y: auto; padding: 26px 16px 22px;
+             background: #f6f8fa; border-right: 1px solid var(--line); }
+.brand { display: block; font-size: 14px; font-weight: 700;
+         line-height: 1.35; color: var(--ink); text-decoration: none;
+         padding: 0 10px; margin-bottom: 22px; }
+.brand span { display: block; font-weight: 500; color: var(--soft);
+              font-size: 12.5px; margin-top: 3px; }
+
+aside.side nav { display: flex; flex-direction: column; gap: 2px; }
+.nav { display: flex; align-items: center; gap: 12px; padding: 9px 12px;
+       border-radius: 9px; text-decoration: none; color: #31333f;
+       font-size: 15px; }
+.nav:hover { background: #eceff3; }
+.nav.here { background: #dfe6ee; font-weight: 700; color: var(--ink); }
+.nav svg { width: 18px; height: 18px; flex: none; fill: none;
+           stroke: currentColor; stroke-width: 1.7; stroke-linecap: round;
+           stroke-linejoin: round; }
+
+/* The research page's tabs, shown only while the reader is on it - in the
+   app they exist only on that page too. */
+.subnav { display: flex; flex-direction: column; gap: 1px;
+          margin: 2px 0 2px 29px; padding-left: 12px;
+          border-left: 1px solid var(--line); }
+.subnav a { font-size: 14px; color: var(--soft); text-decoration: none;
+            padding: 6px 10px; border-radius: 7px; }
+.subnav a:hover { background: #eceff3; color: var(--ink); }
+.subnav a.here { color: var(--ink); font-weight: 650; background: #e7ecf2; }
+
+.sidenote { margin: 24px 10px 0; font-size: 12.5px; color: var(--soft);
+            line-height: 1.5; }
+.sidelinks { margin: 18px 10px 0; display: flex; flex-direction: column;
+             gap: 8px; }
+.sidelinks a { font-size: 13px; color: var(--soft); text-decoration: none; }
+.sidelinks a:hover { color: var(--accent); text-decoration: underline; }
+
+.pane { flex: 1 1 auto; min-width: 0; }
+.pane .wrap { width: min(820px, 100% - 44px); margin: 0 auto; }
+
+/* The sidebar toggle is a checkbox, so the site needs no JavaScript to open
+   and close it. Off a phone the control is hidden and the sidebar is simply
+   there. */
+#navtoggle { position: absolute; opacity: 0; pointer-events: none; }
+.bar { display: none; }
+
+@media (max-width: 880px) {
+  .shell { display: block; }
+  .bar { display: flex; align-items: center; gap: 12px; position: sticky;
+         top: 0; z-index: 5; background: #f6f8fa;
+         border-bottom: 1px solid var(--line); padding: 10px 16px; }
+  .bar label { cursor: pointer; border: 1px solid var(--line);
+               background: #fff; border-radius: 8px; padding: 6px 11px;
+               font-size: 14px; }
+  .bar b { font-size: 14px; font-weight: 650; }
+  aside.side { display: none; width: auto; height: auto; position: static;
+               border-right: 0; border-bottom: 1px solid var(--line); }
+  #navtoggle:checked ~ .shell aside.side { display: block; }
+}
+
+.card-frame { display: block; width: 100%; height: 820px; border: 0;
+              margin: 0 0 10px; }
+.codehead { display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: baseline;
+            margin: 0 0 6px; }
+.codehead h3 { margin: 0; }
+.codehead .n { font: 600 12px/1 var(--mono); color: var(--soft);
+               letter-spacing: .06em; text-transform: uppercase; }
+.cell { margin: 0 0 18px; }
+.cell .said { font-size: 13.5px; color: var(--soft); margin: 0 0 6px; }
+pre { margin: 0; padding: 14px 16px; overflow-x: auto; background: #f7f9fb;
+      border: 1px solid var(--line); border-radius: 10px;
+      font-family: var(--mono); font-size: 12.5px; line-height: 1.55; }
+pre code { background: none; padding: 0; font-size: inherit; }
+.worked { border: 1px solid var(--line); border-radius: 12px; padding: 4px 16px;
+          background: var(--panel); margin: 0 0 18px; }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<input type="checkbox" id="navtoggle">
+<div class="bar"><label for="navtoggle">&#9776; Menu</label><b>Results</b></div>
+<div class="shell">
+<aside class="side">
+  <a class="brand" href="../../">STR kinship classification
+     <span>Explainable ML for forensic kinship</span></a>
+  <nav><a class="nav" href="../../"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5M5 9.5V21h14V9.5"/></svg><span>Project</span></a><a class="nav" href="../../relationship-testing/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3v6l-3 4.5h12L15 9V3M8 3h8M6 17.5h12M6 21h12"/></svg><span>Relationship testing</span></a><a class="nav here" href="../../research/" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3v6.5L4.5 19a1.5 1.5 0 0 0 1.3 2h12.4a1.5 1.5 0 0 0 1.3-2L14 9.5V3M8.5 3h7M7.5 14h9"/></svg><span>The research</span></a><div class="subnav"><a href="../../research/">Summary</a><a href="../../research/methodology/">Methodology</a><a href="../../research/architecture/">Architecture</a><a href="../../research/results/" class="here" aria-current="page">Results</a><a href="../../research/limitations/">Limitations</a></div><a class="nav" href="../../code/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 7-5 5 5 5M16 7l5 5-5 5"/></svg><span>Code</span></a></nav>
+  <p class="sidenote">Simulated training data. Methods demonstration only - not validated for forensic casework.</p>
+  <div class="sidelinks">
+    <a href="https://github.com/Freezyhub/str-kinship-classifier">The code on GitHub</a>
+    <a href="https://freezyhub.github.io/projects.html">Back to the projects</a>
+  </div>
+</aside>
+<div class="pane"><main id="main" class="wrap">
+  <header class="top">
+    <p class="eyebrow">The research</p>
+    <h1>Results</h1>
+    
+  </header>
+<p class="note">Every figure on this page is reported in the paper. Numbers produced by the model running in this repository are kept on the project's own pages, so the two can never be read as one set of results.</p>
+<h2>Comparative performance</h2>
+<div class="scroll"><table class="grid"><thead><tr><th>Model</th><th>CV F1 (weighted)</th><th>Accuracy</th><th>F1 (weighted)</th><th>Recall (weighted)</th><th>Precision (weighted)</th><th>ROC-AUC (macro)</th><th>PR-AUC (micro)</th></tr></thead><tbody><tr><th>XGBoost</th><td>98.27%</td><td>98.75%</td><td>98.75%</td><td>98.75%</td><td>98.87%</td><td>99.81%</td><td>99.75%</td></tr><tr><th>LightGBM</th><td>97.94%</td><td>98.75%</td><td>98.75%</td><td>98.75%</td><td>98.87%</td><td>99.85%</td><td>99.70%</td></tr><tr><th>TabNet</th><td>98.12%</td><td>98.75%</td><td>98.75%</td><td>98.75%</td><td>98.87%</td><td>99.58%</td><td>99.65%</td></tr><tr><th>SVM</th><td>97.17%</td><td>98.12%</td><td>98.12%</td><td>98.12%</td><td>98.38%</td><td>99.66%</td><td>99.66%</td></tr><tr><th>MLP</th><td>97.48%</td><td>98.12%</td><td>98.12%</td><td>98.12%</td><td>98.38%</td><td>99.94%</td><td>99.84%</td></tr><tr><th>GAT</th><td>97.33%</td><td>98.12%</td><td>98.12%</td><td>98.12%</td><td>98.38%</td><td>99.47%</td><td>99.54%</td></tr><tr><th>LSTM-XGBoost (hybrid)</th><td>96.69%</td><td>96.88%</td><td>96.85%</td><td>96.88%</td><td>96.91%</td><td>99.47%</td><td>99.31%</td></tr><tr><th>LSTM (standalone)</th><td>97.18%</td><td>95.00%</td><td>94.99%</td><td>95.00%</td><td>95.44%</td><td>99.00%</td><td>99.83%</td></tr></tbody></table></div>
+<p class="note">Table I of the paper, transcribed. Scroll it sideways for the remaining metrics.</p>
+<details><summary>Table I as the paper prints it</summary><div class="inner"><figure><img src="../../figures/table1.png" alt="Table I as printed: classification performance of all eight models on the STR kinship test set." loading="lazy"><figcaption>Table I as printed: classification performance of all eight models on the STR kinship test set.</figcaption></figure></div></details>
+<p>XGBoost, LightGBM and TabNet each reached <b>98.75%</b> accuracy - 158 of the 160 test pairs. XGBoost took the strongest overall result, while TabNet matched it with built-in interpretability the boosted trees do not share. SVM, MLP and GAT clustered at 98.125%; the highest ROC-AUC of all eight, 99.94%, went to the MLP.</p>
+<p>The standalone LSTM was weakest at <b>95.00%</b>, consistent with the expectation that recurrent architectures suit genuinely sequential data and STR loci carry no inherent order. Reused as a feature extractor inside the hybrid, the same network rose to 96.875% - its value lies in representation learning, not end-to-end prediction.</p>
+<p>The GAT gained comparatively little from explicit graph modelling, which suggests the engineered IBS and compatibility features had already captured most of the relational signal.</p>
+<h2>What drove the predictions</h2>
+<figure><img src="../../figures/shap-importance.png" alt="Mean absolute SHAP value per feature for XGBoost, split by the relationship class each contribution supports." loading="lazy"><figcaption>Mean absolute SHAP value per feature for XGBoost, split by the relationship class each contribution supports.</figcaption></figure>
+<p>The four features at the top are the ones a forensic analyst weighs by hand - how many loci share no allele, one allele, both alleles, and how many are consistent with a parent-child transmission. That the model leans on these rather than on incidental correlations is the argument that its accuracy rests on biologically coherent reasoning.</p>
+<p>The stacked colours carry a second finding. No single feature decides every class: <b>count_ibs2</b> is almost entirely full-sibling evidence, <b>count_ibs0</b> and <b>count_pc_compatible</b> are what separate unrelated pairs, and <b>count_ibs1</b> is where the half-sibling and avuncular classes live - which is precisely the pair the method cannot tell apart. The two features at the bottom, <code>missing_loci</code> and <code>total_loci</code>, contribute nothing at all: with a complete 24-locus panel they never vary, so the model correctly ignores them.</p>
+<details><summary>Every feature, in the order SHAP put them</summary><div class="inner"><div class="scroll"><table class="grid"><thead><tr><th>Feature</th><th>What it counts</th><th>Class it mostly supports</th></tr></thead><tbody><tr><td>count_ibs0</td><td>Loci sharing no allele</td><td>unrelated</td></tr><tr><td>count_ibs1</td><td>Loci sharing one allele</td><td>half siblings</td></tr><tr><td>count_pc_compatible</td><td>Loci consistent with parent-child</td><td>unrelated</td></tr><tr><td>count_ibs2</td><td>Loci sharing both alleles</td><td>full siblings</td></tr><tr><td>prop_ibs1</td><td>Share of loci sharing one allele</td><td>avuncular</td></tr><tr><td>std_best_gap</td><td>Spread of the closest allele distances</td><td>half siblings</td></tr><tr><td>mean_best_gap</td><td>Mean closest allele distance</td><td>half siblings</td></tr><tr><td>mean_min_gap</td><td>Mean smallest allele distance</td><td>half siblings</td></tr><tr><td>prop_ibs2</td><td>Share of loci sharing both alleles</td><td>full siblings</td></tr><tr><td>std_min_gap</td><td>Spread of smallest allele distances</td><td>half siblings</td></tr><tr><td>pc_inconsistent_loci</td><td>Loci breaking parent-child compatibility</td><td>parent-child</td></tr><tr><td>count_opp_homozygotes</td><td>Both homozygous, different alleles</td><td>unrelated</td></tr><tr><td>prop_opp_homozygotes</td><td>Share of opposing homozygotes</td><td>unrelated</td></tr><tr><td>prop_ibs0</td><td>Share of loci sharing no allele</td><td>unrelated</td></tr><tr><td>missing_loci</td><td>Loci not typed</td><td>none</td></tr><tr><td>total_loci</td><td>Loci on the panel</td><td>none</td></tr></tbody></table></div><p class="note">Order and dominant class are read from the paper's own figure, which is reproduced above. The paper prints no table of SHAP values, so no numbers are quoted here: the figure is the record, and inventing magnitudes to redraw it would add nothing the source supports.</p></div></details>
+<details><summary>How the top features interact</summary><div class="inner"><figure><img src="../../figures/shap-interactions.png" alt="SHAP interaction values among the five strongest features." loading="lazy"><figcaption>SHAP interaction values among the five strongest features.</figcaption></figure><p>The off-diagonal panels show where one feature changes what another is worth. <code>count_pc_compatible</code> against <code>count_ibs0</code> is the clearest: once a pair already fails Mendelian compatibility at several loci, further loci sharing no allele add little - the exclusion has already been made.</p></div></details>
+<h2>Against the likelihood ratio</h2>
+<p>Comparing the best classifier against LR-based hypothesis testing on the same test pairs showed strong concordance: the predicted class consistently aligned with the hypothesis the LR favoured. The practical distinction is scope. The likelihood ratio weighs one hypothesis against an alternative at a time and needs a population-specific allele frequency database; the trained classifier separates five categories at once and does not consult that database at inference time.</p>
+<p class="note">Rebuilding that benchmark turned up two errors in the per-locus index formulas. What correcting them changes is measured on the project page; it does not alter the finding above.</p>
+<h2>Report drafting</h2>
+<p>The fine-tuned SciBERT reached <b>93.0%</b> test accuracy, a macro F1 of 88.6% and a weighted F1 of 90.8%, with perfect per-class precision and recall for most relationship-outcome categories. The one label it never got right was the inconclusive full-sibling outcome - a class that is inherently ambiguous even for expert analysts.</p>
+  <footer class="end">
+    <p>The profiles behind every figure on this page were simulated, not collected from people. The work is a methods demonstration and has not been validated for forensic or legal use.</p>
+  </footer>
+</main></div>
+</div>
+
+</body>
+</html>

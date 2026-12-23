@@ -53,50 +53,21 @@ components.html(C.document(standalone=False), height=C.EMBED_HEIGHT,
 st.caption("%s - %s" % (RS.AUTHORS, RS.INSTITUTION))
 
 st.markdown("")
-st.markdown(
-    "This site is a **means of testing that research**, not a second study. "
-    "The index arithmetic, the 24 loci, the five categories and the "
-    "conclusion templates are the study's own. Open **Relationship testing** "
-    "to run a pair through it, or **The research** for what the paper found."
-)
+st.markdown(RS.PROJECT_LEDE)
 
 # ---------------------------------------------------------------------------
 # What the study is
 # ---------------------------------------------------------------------------
 st.markdown("### The study at a glance")
 
-summary = pd.DataFrame(
-    [
-        ("Question", "Can a classifier separate five kinship categories from "
-                     "24 autosomal STR loci, explain itself, and draft its own "
-                     "conclusion?"),
-        ("Why it matters", "The likelihood ratio courts rely on needs a "
-                           "population-specific allele frequency database. "
-                           "Many laboratories, particularly in low-resource "
-                           "regions, cannot readily obtain or afford one."),
-        ("Data", "1,600 simulated profiles forming 800 balanced pairs, split "
-                 "at whole-pedigree level"),
-        ("Models", "Eight architectures on one shared feature set"),
-        ("Best result", "XGBoost: 98.75% test accuracy, 98.75% weighted F1"),
-        ("Explainability", "SHAP TreeExplainer; the top features are the ones "
-                           "an analyst would weigh by hand"),
-        ("Reporting", "A fine-tuned SciBERT classifier selects one of eleven "
-                      "conclusion templates, at 93.0% accuracy"),
-        ("Benchmark", "Strong concordance with a classical likelihood ratio "
-                      "computed on the same pairs"),
-    ],
-    columns=["", "  "],
-)
+summary = pd.DataFrame(RS.GLANCE, columns=["", "  "])
 st.table(summary.set_index(""))
 
 # ---------------------------------------------------------------------------
 # The caveats, in one place
 # ---------------------------------------------------------------------------
 st.markdown("### What this is not")
-st.markdown(
-    "Every row below is a limit on what the numbers on this site mean. They "
-    "are stated here rather than repeated above each form."
-)
+st.markdown(RS.CAVEATS_LEDE)
 
 demo_row = (
     "**Demo model.** `%s`, trained here on simulated profiles so the "
@@ -114,32 +85,8 @@ demo_row = (
 )
 
 caveats = pd.DataFrame(
-    [
-        ("Data", "Every profile behind this work was **simulated**, not "
-                 "collected. Simulated profiles carry no allele drop-out, "
-                 "stutter, degradation or genotyping error, so every accuracy "
-                 "quoted is an upper bound rather than an estimate of "
-                 "casework performance."),
-        ("Model in this app", demo_row),
-        ("Population", "Every per-locus index is weighted by allele "
-                       "frequencies from one population database. Against a "
-                       "different population the arithmetic stays correct and "
-                       "the numbers change."),
-        ("Generalisation", "The pipeline has not been evaluated on "
-                           "independent populations, laboratory-generated "
-                           "profiles, degraded samples, mutation events or "
-                           "operational casework."),
-        ("Conclusion text", "The wording is one of the study's eleven fixed "
-                            "templates. In the research a fine-tuned SciBERT "
-                            "classifier selects which one; here the selection "
-                            "is made from the computed index, so the "
-                            "conclusion can never contradict the table above "
-                            "it."),
-        ("Status", "A **proof of concept and a methods demonstration**. Not "
-                   "validated for forensic or legal use, not accredited, and "
-                   "not to be relied upon for any decision about a real "
-                   "relationship."),
-    ],
+    [(name, demo_row if name == "Model in this app" else text)
+     for name, text in RS.CAVEATS],
     columns=["", "  "],
 )
 st.table(caveats.set_index(""))
@@ -212,7 +159,4 @@ if overall is not None and by_class is not None:
         icon="\N{INFORMATION SOURCE}")
 
 st.markdown("")
-st.caption(
-    "Figures on **The research** page are the paper's. Figures here are this "
-    "repository's own. They are never mixed."
-)
+st.caption(RS.FIGURE_PROVENANCE)

@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Relationship testing - STR kinship classification</title>
+<meta name="description" content="Explainable machine learning for STR-based kinship classification, benchmarked against the forensic likelihood ratio. Simulated data; not validated for forensic use.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+:root {
+  --ink: #191919; --soft: #6b7280; --line: #e4e7eb; --panel: #ffffff;
+  --accent: #257de0; --accent2: #f47230;
+  --font: 'Inter', 'Source Sans Pro', 'Segoe UI', system-ui, sans-serif;
+  --mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; font-family: var(--font); color: var(--ink);
+       background: #fff; line-height: 1.6; }
+.wrap { width: min(820px, 100% - 40px); margin: 0 auto; }
+
+/* The card keeps its white panel on every surface it is shown; the page
+   does the same, so arriving here from the card changes nothing but the
+   amount of text. The only colour either carries is the accent. */
+header.top { background: var(--panel);
+             border-bottom: 1px solid var(--line); padding: 44px 0 36px; }
+.eyebrow { font: 600 12px/1 var(--mono); letter-spacing: .14em;
+           text-transform: uppercase; color: var(--accent); margin: 0 0 14px; }
+h1 { font-size: clamp(27px, 4vw, 40px); line-height: 1.12; margin: 0 0 14px;
+     letter-spacing: -.02em; }
+.back { display: inline-block; margin-top: 22px; font-size: 14px;
+        color: var(--accent); text-decoration: none; font-weight: 600; }
+.back:hover { text-decoration: underline; }
+
+.banner { margin: 24px 0 0; padding-top: 16px;
+          border-top: 1px solid var(--line);
+          color: var(--soft); font-size: 13.5px; max-width: 62ch; }
+
+nav.toc { margin: 30px 0 0; padding: 0; display: flex; flex-wrap: wrap;
+          gap: 8px; list-style: none; }
+nav.toc a { font-size: 13.5px; text-decoration: none; color: var(--soft);
+            border: 1px solid var(--line); border-radius: 999px;
+            padding: 5px 13px; background: #fff; }
+nav.toc a:hover { color: var(--accent); border-color: var(--accent); }
+
+section { padding: 40px 0 4px; border-top: 1px solid var(--line);
+          margin-top: 40px; }
+section:first-of-type { border-top: 0; margin-top: 0; }
+h2 { font-size: 25px; margin: 0 0 20px; letter-spacing: -.01em; }
+h3 { font-size: 17px; margin: 30px 0 10px; }
+h4 { font-size: 15px; margin: 0 0 4px; }
+p { margin: 0 0 14px; }
+code { font-family: var(--mono); font-size: .9em; background: #f4f6f8;
+       padding: 1.5px 5px; border-radius: 4px; }
+.note { color: var(--soft); font-size: 14px; }
+.warn { border-left: 2px solid var(--line); color: var(--soft);
+        padding: 2px 0 2px 14px; font-size: 14.5px; }
+ul { margin: 0 0 14px; padding-left: 20px; }
+li { margin-bottom: 7px; }
+
+.tiles { display: grid; gap: 12px; margin: 0 0 18px;
+         grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); }
+.tile { border: 1px solid var(--line); border-radius: 12px; padding: 15px 16px;
+        background: var(--panel); }
+.tile b { display: block; font-size: 25px; letter-spacing: -.02em;
+          color: var(--accent); line-height: 1.1; }
+.tile span { display: block; font-size: 13.5px; font-weight: 600;
+             margin-top: 3px; }
+.tile em { display: block; font-size: 12.5px; color: var(--soft);
+           font-style: normal; margin-top: 2px; }
+
+.stages { list-style: none; counter-reset: s; margin: 0 0 18px; padding: 0; }
+.stages li { counter-increment: s; position: relative; padding: 0 0 16px 40px;
+             border-left: 2px solid var(--line); margin-left: 13px; }
+.stages li:last-child { border-left-color: transparent; padding-bottom: 0; }
+.stages li::before { content: counter(s); position: absolute; left: -14px;
+    top: 0; width: 26px; height: 26px; border-radius: 50%;
+    background: var(--accent); color: #fff; font-size: 13px; font-weight: 600;
+    display: grid; place-items: center; }
+.stages p { color: var(--soft); font-size: 14.5px; margin: 0; }
+
+.funnel { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 18px; }
+.step { flex: 1 1 110px; border: 1px solid var(--line); border-radius: 10px;
+        padding: 12px 14px; background: var(--panel); }
+.step b { display: block; font-size: 20px; color: var(--accent);
+          letter-spacing: -.02em; }
+.step span { font-size: 12.5px; color: var(--soft); }
+
+.scroll { overflow-x: auto; margin: 0 0 16px; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+.grid th, .grid td { border: 1px solid var(--line); padding: 8px 11px;
+                     text-align: left; white-space: nowrap; }
+.grid thead th { background: #f7f9fb; font-size: 12.5px; color: var(--soft);
+                 text-transform: uppercase; letter-spacing: .05em; }
+.grid tbody th { font-weight: 600; }
+.pairs { margin: 0 0 16px; }
+.pairs th, .pairs td { border-bottom: 1px solid var(--line); padding: 9px 0;
+                       text-align: left; vertical-align: top; }
+.pairs thead th { font-size: 12.5px; color: var(--soft);
+                  text-transform: uppercase; letter-spacing: .05em; }
+.pairs tbody th { width: 34%; padding-right: 16px; font-weight: 600; }
+.pairs tbody td { color: var(--soft); }
+
+figure { margin: 0 0 18px; }
+figure img { width: 100%; height: auto; border: 1px solid var(--line);
+             border-radius: 10px; background: #fff; }
+figcaption { font-size: 13.5px; color: var(--soft); margin-top: 8px; }
+
+details { border: 1px solid var(--line); border-radius: 10px; margin: 0 0 16px;
+          background: var(--panel); }
+summary { cursor: pointer; padding: 12px 16px; font-weight: 600;
+          font-size: 14.5px; }
+details .inner { padding: 0 16px 8px; }
+
+.formula { font-family: var(--mono); font-size: 14px; background: #f7f9fb;
+           border: 1px solid var(--line); border-radius: 10px;
+           padding: 13px 16px; margin: 0 0 12px; overflow-x: auto; }
+.loci { font-family: var(--mono); font-size: 13px; color: var(--soft);
+        background: #f7f9fb; border: 1px solid var(--line);
+        border-radius: 10px; padding: 13px 16px; margin: 0 0 16px;
+        word-spacing: .2em; }
+
+footer.end { margin-top: 52px; border-top: 1px solid var(--line);
+             background: #fafbfc; padding: 30px 0; }
+.links { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 16px; }
+.links a { font-size: 14px; font-weight: 600; text-decoration: none;
+           color: #fff; background: var(--ink); border-radius: 9px;
+           padding: 9px 16px; }
+.links a.ghost { background: #fff; color: var(--ink);
+                 border: 1px solid var(--line); }
+footer.end p { font-size: 13px; color: var(--soft); margin: 0; }
+
+@media (max-width: 620px) {
+  .pairs tbody th { width: auto; display: block; padding-bottom: 2px; }
+  .pairs tbody td { display: block; padding-top: 0; }
+  .grid th, .grid td { white-space: normal; }
+}
+
+.skip { position: absolute; left: -9999px; }
+.skip:focus { left: 12px; top: 12px; z-index: 9; background: #fff;
+              padding: 9px 14px; border: 1px solid var(--line);
+              border-radius: 8px; }
+
+.shell { display: flex; align-items: flex-start; }
+
+aside.side { width: 268px; flex: none; position: sticky; top: 0;
+             height: 100vh; overflow-y: auto; padding: 26px 16px 22px;
+             background: #f6f8fa; border-right: 1px solid var(--line); }
+.brand { display: block; font-size: 14px; font-weight: 700;
+         line-height: 1.35; color: var(--ink); text-decoration: none;
+         padding: 0 10px; margin-bottom: 22px; }
+.brand span { display: block; font-weight: 500; color: var(--soft);
+              font-size: 12.5px; margin-top: 3px; }
+
+aside.side nav { display: flex; flex-direction: column; gap: 2px; }
+.nav { display: flex; align-items: center; gap: 12px; padding: 9px 12px;
+       border-radius: 9px; text-decoration: none; color: #31333f;
+       font-size: 15px; }
+.nav:hover { background: #eceff3; }
+.nav.here { background: #dfe6ee; font-weight: 700; color: var(--ink); }
+.nav svg { width: 18px; height: 18px; flex: none; fill: none;
+           stroke: currentColor; stroke-width: 1.7; stroke-linecap: round;
+           stroke-linejoin: round; }
+
+/* The research page's tabs, shown only while the reader is on it - in the
+   app they exist only on that page too. */
+.subnav { display: flex; flex-direction: column; gap: 1px;
+          margin: 2px 0 2px 29px; padding-left: 12px;
+          border-left: 1px solid var(--line); }
+.subnav a { font-size: 14px; color: var(--soft); text-decoration: none;
+            padding: 6px 10px; border-radius: 7px; }
+.subnav a:hover { background: #eceff3; color: var(--ink); }
+.subnav a.here { color: var(--ink); font-weight: 650; background: #e7ecf2; }
+
+.sidenote { margin: 24px 10px 0; font-size: 12.5px; color: var(--soft);
+            line-height: 1.5; }
+.sidelinks { margin: 18px 10px 0; display: flex; flex-direction: column;
+             gap: 8px; }
+.sidelinks a { font-size: 13px; color: var(--soft); text-decoration: none; }
+.sidelinks a:hover { color: var(--accent); text-decoration: underline; }
+
+.pane { flex: 1 1 auto; min-width: 0; }
+.pane .wrap { width: min(820px, 100% - 44px); margin: 0 auto; }
+
+/* The sidebar toggle is a checkbox, so the site needs no JavaScript to open
+   and close it. Off a phone the control is hidden and the sidebar is simply
+   there. */
+#navtoggle { position: absolute; opacity: 0; pointer-events: none; }
+.bar { display: none; }
+
+@media (max-width: 880px) {
+  .shell { display: block; }
+  .bar { display: flex; align-items: center; gap: 12px; position: sticky;
+         top: 0; z-index: 5; background: #f6f8fa;
+         border-bottom: 1px solid var(--line); padding: 10px 16px; }
+  .bar label { cursor: pointer; border: 1px solid var(--line);
+               background: #fff; border-radius: 8px; padding: 6px 11px;
+               font-size: 14px; }
+  .bar b { font-size: 14px; font-weight: 650; }
+  aside.side { display: none; width: auto; height: auto; position: static;
+               border-right: 0; border-bottom: 1px solid var(--line); }
+  #navtoggle:checked ~ .shell aside.side { display: block; }
+}
+
+.card-frame { display: block; width: 100%; height: 820px; border: 0;
+              margin: 0 0 10px; }
+.codehead { display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: baseline;
+            margin: 0 0 6px; }
+.codehead h3 { margin: 0; }
+.codehead .n { font: 600 12px/1 var(--mono); color: var(--soft);
+               letter-spacing: .06em; text-transform: uppercase; }
+.cell { margin: 0 0 18px; }
+.cell .said { font-size: 13.5px; color: var(--soft); margin: 0 0 6px; }
+pre { margin: 0; padding: 14px 16px; overflow-x: auto; background: #f7f9fb;
+      border: 1px solid var(--line); border-radius: 10px;
+      font-family: var(--mono); font-size: 12.5px; line-height: 1.55; }
+pre code { background: none; padding: 0; font-size: inherit; }
+.worked { border: 1px solid var(--line); border-radius: 12px; padding: 4px 16px;
+          background: var(--panel); margin: 0 0 18px; }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<input type="checkbox" id="navtoggle">
+<div class="bar"><label for="navtoggle">&#9776; Menu</label><b>Relationship testing</b></div>
+<div class="shell">
+<aside class="side">
+  <a class="brand" href="../">STR kinship classification
+     <span>Explainable ML for forensic kinship</span></a>
+  <nav><a class="nav" href="../"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5M5 9.5V21h14V9.5"/></svg><span>Project</span></a><a class="nav here" href="../relationship-testing/" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3v6l-3 4.5h12L15 9V3M8 3h8M6 17.5h12M6 21h12"/></svg><span>Relationship testing</span></a><a class="nav" href="../research/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3v6.5L4.5 19a1.5 1.5 0 0 0 1.3 2h12.4a1.5 1.5 0 0 0 1.3-2L14 9.5V3M8.5 3h7M7.5 14h9"/></svg><span>The research</span></a><a class="nav" href="../code/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 7-5 5 5 5M16 7l5 5-5 5"/></svg><span>Code</span></a></nav>
+  <p class="sidenote">Simulated training data. Methods demonstration only - not validated for forensic casework.</p>
+  <div class="sidelinks">
+    <a href="https://github.com/Freezyhub/str-kinship-classifier">The code on GitHub</a>
+    <a href="https://freezyhub.github.io/projects.html">Back to the projects</a>
+  </div>
+</aside>
+<div class="pane"><main id="main" class="wrap">
+  <header class="top">
+    <p class="eyebrow">Forensic genomics · Explainable ML</p>
+    <h1>Relationship testing</h1>
+    
+  </header>
+<h2>What the tool does</h2>
+<p>Enter the allele calls for two people, choose the alleged relationship, and submit. Each locus is scored into an index, the indices are combined, and the report is drafted from the combined figure.</p>
+<ul><li><b>Two alleles per person per locus.</b> A homozygous locus takes the same value twice. A locus left blank is skipped rather than guessed.</li><li><b>The population table decides every number.</b> Each index is weighted by how common the alleles are in a reference population; the app ships one table and accepts your own, with the columns <code>Loci</code>, <code>Allele</code> and <code>Frequency</code>.</li><li><b>The conclusion is one of eleven fixed templates.</b> It is selected from the computed index, so it can never contradict the table above it.</li></ul>
+<p class="note">This page is static, so there is no form on it. The report below was produced by running this repository's own code: a simulated parent-child pair, scored by <code>kinship.paternity</code> when the page was built. To put your own pair through it, run the app - the repository's README has the two commands.</p>
+<h2>A worked case</h2>
+<p>A parent-child pair simulated at a fixed seed, scored against the supplied frequency table at a prior of 1:1. 23 of 24 loci carried a usable call; 1 were skipped.</p>
+<div class="worked">
+<style>
+.report { background:#fff; color:#15202b; border:1px solid #9aa5b1;
+  padding:26px 30px; font-family:Georgia,'Times New Roman',serif;
+  max-width:880px; margin:0 auto; }
+/* A report is read as a document, so it keeps a page-like measure rather
+   than stretching to whatever width the browser happens to be. */
+.report-head { border-bottom:2px solid #15202b; padding-bottom:12px;
+  margin-bottom:16px; text-align:center; }
+.report-title { font-size:1.6rem; font-weight:700; letter-spacing:.01em; }
+.report-sub { font-size:.72rem; color:#6b7785; text-transform:uppercase;
+  letter-spacing:.1em; margin-top:4px; }
+.report-meta { font-size:.82rem; color:#15202b; text-align:right; line-height:1.7; }
+.report-meta span { color:#6b7785; text-transform:uppercase; font-size:.68rem;
+  letter-spacing:.08em; margin-right:6px; }
+
+.report table { width:100%; border-collapse:collapse;
+  font-family:'Segoe UI',system-ui,sans-serif; }
+.report table th, .report table td { border:1px solid #9aa5b1; padding:6px 9px; }
+
+table.case { margin-bottom:16px; font-size:.86rem; }
+table.case th { background:#eef1f4; text-align:left; font-size:.68rem;
+  text-transform:uppercase; letter-spacing:.08em; color:#44505e; font-weight:600; }
+table.case td { font-weight:600; }
+
+table.loci { font-size:.84rem; }
+table.loci thead th { background:#eef1f4; text-align:center; font-size:.68rem;
+  text-transform:uppercase; letter-spacing:.07em; color:#44505e; font-weight:600; }
+table.loci thead th.locus-head, table.loci thead th.idx { vertical-align:middle; }
+table.loci thead th.sub { font-size:.64rem; font-weight:500; }
+table.loci td { text-align:center; font-variant-numeric:tabular-nums; }
+table.loci td.locus { text-align:left; font-weight:600; }
+table.loci td.idx { text-align:right; }
+table.loci tbody tr:nth-child(even) td { background:#fafbfc; }
+table.loci tfoot td { background:#eef1f4; font-weight:700; font-size:.88rem; }
+table.loci tfoot td:first-child { text-align:right; text-transform:uppercase;
+  font-size:.7rem; letter-spacing:.07em; color:#44505e; }
+.report.excluded table.loci tfoot td { background:#fbeceb; }
+
+.section-title { font-size:.68rem; text-transform:uppercase; letter-spacing:.1em;
+  color:#44505e; margin:20px 0 7px; font-family:'Segoe UI',system-ui,sans-serif;
+  font-weight:600; }
+.interpretation { border:1px solid #9aa5b1; padding:14px 16px; }
+.interpretation p { margin:0 0 10px; line-height:1.6; font-size:.92rem; }
+.interpretation p:last-child { margin-bottom:0; }
+
+table.summary { margin-top:16px; font-size:.84rem; }
+table.summary th { text-align:left; font-weight:500; color:#44505e; width:42%;
+  background:#fafbfc; }
+table.summary td { font-weight:600; font-variant-numeric:tabular-nums; }
+
+.disclaimer { margin-top:18px; padding:11px 14px; background:#fafbfc;
+  border:1px solid #9aa5b1; font-size:.78rem; line-height:1.55;
+  color:#44505e; font-family:'Segoe UI',system-ui,sans-serif; }
+</style>
+
+<div class="report included">
+  <div class="report-head">
+    <div class="report-title">DNA Relationship Analysis</div>
+  </div>
+
+  <table class="case">
+    <tr>
+      <th>Person 1</th><th>Person 2</th><th>Alleged relationship</th>
+      <th>Population data</th>
+    </tr>
+    <tr>
+      <td>Person 1</td><td>Person 2</td><td>Parent–Child</td>
+      <td>Supplied population frequency table</td>
+    </tr>
+  </table>
+
+  <table class="loci">
+    <thead>
+      <tr>
+        <th rowspan="2" class="locus-head">Locus</th>
+        <th colspan="2">Person 1 &middot; allele sizes</th>
+        <th colspan="2">Person 2 &middot; allele sizes</th>
+        <th rowspan="2" class="idx">Index</th>
+      </tr>
+      <tr>
+        <th class="sub">Allele 1</th><th class="sub">Allele 2</th>
+        <th class="sub">Allele 1</th><th class="sub">Allele 2</th>
+      </tr>
+    </thead>
+    <tbody><tr><td class='locus'>CSF1PO</td><td>11</td><td>11</td><td>9</td><td>11</td><td class='idx'>1.8272</td></tr><tr><td class='locus'>D10S1248</td><td>12</td><td>13</td><td>11</td><td>13</td><td class='idx'>0.9040</td></tr><tr><td class='locus'>D12S391</td><td>18</td><td>19</td><td>19</td><td>21</td><td class='idx'>1.6497</td></tr><tr><td class='locus'>D13S317</td><td>12</td><td>14</td><td>12</td><td>13</td><td class='idx'>0.8196</td></tr><tr><td class='locus'>D16S539</td><td>9</td><td>9</td><td>9</td><td>11</td><td class='idx'>3.0742</td></tr><tr><td class='locus'>D18S51</td><td>19</td><td>20</td><td>16</td><td>20</td><td class='idx'>7.0000</td></tr><tr><td class='locus'>D19S433</td><td>12</td><td>14</td><td>12</td><td>14</td><td class='idx'>3.8164</td></tr><tr><td class='locus'>D1S1656</td><td>14</td><td>16</td><td>14</td><td>15</td><td class='idx'>1.7267</td></tr><tr><td class='locus'>D21S11</td><td>27</td><td>30</td><td>29</td><td>30</td><td class='idx'>1.0097</td></tr><tr><td class='locus'>D22S1045</td><td>9</td><td>11</td><td>9</td><td>16</td><td class='idx'>NA</td></tr><tr><td class='locus'>D2S1338</td><td>17</td><td>21</td><td>17</td><td>19</td><td class='idx'>1.7619</td></tr><tr><td class='locus'>D2S441</td><td>11</td><td>13</td><td>10</td><td>13</td><td class='idx'>7.7313</td></tr><tr><td class='locus'>D3S1358</td><td>16</td><td>16</td><td>16</td><td>16</td><td class='idx'>3.5358</td></tr><tr><td class='locus'>D5S818</td><td>7</td><td>11</td><td>11</td><td>14</td><td class='idx'>0.7920</td></tr><tr><td class='locus'>D6S1043</td><td>17</td><td>18</td><td>17</td><td>18</td><td class='idx'>6.6712</td></tr><tr><td class='locus'>D7S820</td><td>8</td><td>10</td><td>10</td><td>10</td><td class='idx'>1.6956</td></tr><tr><td class='locus'>D8S1179</td><td>11</td><td>12</td><td>11</td><td>13</td><td class='idx'>3.7266</td></tr><tr><td class='locus'>FGA</td><td>21</td><td>26</td><td>21</td><td>23</td><td class='idx'>1.6984</td></tr><tr><td class='locus'>Penta_D</td><td>9</td><td>12</td><td>9</td><td>12</td><td class='idx'>2.6244</td></tr><tr><td class='locus'>Penta_E</td><td>13</td><td>15</td><td>15</td><td>15</td><td class='idx'>7.6176</td></tr><tr><td class='locus'>SE33</td><td>21</td><td>21</td><td>21</td><td>24</td><td class='idx'>15.0145</td></tr><tr><td class='locus'>TH01</td><td>7</td><td>9</td><td>9</td><td>9</td><td class='idx'>2.9600</td></tr><tr><td class='locus'>TPOX</td><td>8</td><td>12</td><td>12</td><td>12</td><td class='idx'>9.7642</td></tr><tr><td class='locus'>vWA</td><td>17</td><td>18</td><td>16</td><td>18</td><td class='idx'>1.3887</td></tr></tbody>
+    <tfoot><tr class='total'><td colspan='5'>Combined Paternity Index (CPI)</td><td class='idx'>1.05226e+10</td></tr><tr class='total'><td colspan='5'>Probability of relatedness</td><td class='idx'>&gt; 99.9999%</td></tr></tfoot>
+  </table>
+
+  <div class="section-title">Interpretation</div>
+  <div class="interpretation"><p>The DNA from the alleged parent was compared to the child. Based on testing results obtained from the analyses of the DNA loci listed, the probability of relatedness is <strong>> 99.9999%</strong>.</p><p>The likelihood that the alleged parent is the biological relative of the child is 1.05e+10 to 1.</p><p>This probability of relatedness was calculated by comparing to untested, unrelated, random individuals of the population (assumes prior probability equals 0.50).</p><p>1 of the 24 loci on the panel could not be evaluated and were excluded from the calculation.</p></div>
+
+  
+
+  <div class="disclaimer">
+    <strong>Not a casework report.</strong> This analysis was produced by a
+    research prototype using simulated profiles and a population frequency
+    table supplied for study. It is not issued by an accredited laboratory,
+    has not been validated for forensic or legal use, and must not be relied
+    upon for any decision about a real relationship. The conclusion below is
+    one of the study's fixed templates, selected from the computed index;
+    in the original research that selection is made by a fine-tuned SciBERT
+    classifier, which is accurate to 93.0%.
+  </div>
+</div>
+</div>
+<p class="note">Simulated profiles carry no drop-out, stutter, degradation or genotyping error, which is why an index this clean is a property of the simulation rather than a claim about casework.</p>
+  <footer class="end">
+    <p>The profiles behind every figure on this page were simulated, not collected from people. The work is a methods demonstration and has not been validated for forensic or legal use.</p>
+  </footer>
+</main></div>
+</div>
+
+</body>
+</html>

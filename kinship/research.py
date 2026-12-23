@@ -424,3 +424,107 @@ NARRATIVE = {
         "synthetically generated, with likelihood-ratio calculations drawing "
         "on published population allele-frequency data.",
 }
+
+
+# ---------------------------------------------------------------------------
+# The project page's own prose
+#
+# home.py renders these in Streamlit and scripts/make_project_page.py renders
+# them as a static page. They live here for the same reason NARRATIVE does:
+# the moment the same sentence exists in two files, the two drift, and the
+# reader meets whichever copy happens to be in front of them.
+# ---------------------------------------------------------------------------
+PROJECT_LEDE = (
+    "This site is a **means of testing that research**, not a second study. "
+    "The index arithmetic, the 24 loci, the five categories and the "
+    "conclusion templates are the study's own. Open **Relationship testing** "
+    "to run a pair through it, or **The research** for what the paper found."
+)
+
+GLANCE = [
+    ("Question", "Can a classifier separate five kinship categories from "
+                 "24 autosomal STR loci, explain itself, and draft its own "
+                 "conclusion?"),
+    ("Why it matters", "The likelihood ratio courts rely on needs a "
+                       "population-specific allele frequency database. Many "
+                       "laboratories, particularly in low-resource regions, "
+                       "cannot readily obtain or afford one."),
+    ("Data", "1,600 simulated profiles forming 800 balanced pairs, split at "
+             "whole-pedigree level"),
+    ("Models", "Eight architectures on one shared feature set"),
+    ("Best result", "XGBoost: 98.75% test accuracy, 98.75% weighted F1"),
+    ("Explainability", "SHAP TreeExplainer; the top features are the ones an "
+                       "analyst would weigh by hand"),
+    ("Reporting", "A fine-tuned SciBERT classifier selects one of eleven "
+                  "conclusion templates, at 93.0% accuracy"),
+    ("Benchmark", "Strong concordance with a classical likelihood ratio "
+                  "computed on the same pairs"),
+]
+
+CAVEATS_LEDE = (
+    "Every row below is a limit on what the numbers on this site mean. They "
+    "are stated here rather than repeated above each form."
+)
+
+# The app's own "Model in this app" row names whichever bundle is loaded, so
+# it is built at runtime in home.py and cannot live in this list. The static
+# page states the demo case, which is what a visitor who has not replaced
+# artifacts/ will meet.
+MODEL_CAVEAT_STATIC = (
+    "**Demo model.** The interface ships with a small model trained here on "
+    "simulated profiles so that it works out of the box. Its accuracy is "
+    "**not** the paper's 98.75%: that figure belongs to the study's own "
+    "XGBoost model, trained in the research notebook. Replace the files in "
+    "`artifacts/` with the notebook's output to see it."
+)
+
+CAVEATS = [
+    ("Data", "Every profile behind this work was **simulated**, not "
+             "collected. Simulated profiles carry no allele drop-out, "
+             "stutter, degradation or genotyping error, so every accuracy "
+             "quoted is an upper bound rather than an estimate of casework "
+             "performance."),
+    ("Model in this app", MODEL_CAVEAT_STATIC),
+    ("Population", "Every per-locus index is weighted by allele frequencies "
+                   "from one population database. Against a different "
+                   "population the arithmetic stays correct and the numbers "
+                   "change."),
+    ("Generalisation", "The pipeline has not been evaluated on independent "
+                       "populations, laboratory-generated profiles, degraded "
+                       "samples, mutation events or operational casework."),
+    ("Conclusion text", "The wording is one of the study's eleven fixed "
+                        "templates. In the research a fine-tuned SciBERT "
+                        "classifier selects which one; in the app the "
+                        "selection is made from the computed index, so the "
+                        "conclusion can never contradict the table above it."),
+    ("Status", "A **proof of concept and a methods demonstration**. Not "
+               "validated for forensic or legal use, not accredited, and not "
+               "to be relied upon for any decision about a real "
+               "relationship."),
+]
+
+FIGURE_PROVENANCE = (
+    "Figures on **The research** page are the paper's. Figures on the project "
+    "page are this repository's own. They are never mixed."
+)
+
+# The sidebar, in the app's own order. app.py names these pages; the static
+# site repeats the list so a reader meets the same four words in the same
+# order. The slug is the static site's folder.
+PAGES = [
+    ("project", "Project", "home"),
+    ("relationship-testing", "Relationship testing", "biotech"),
+    ("research", "The research", "science"),
+    ("code", "Code", "code"),
+]
+
+SIDEBAR_NOTE = ("Simulated training data. Methods demonstration only - not "
+                "validated for forensic casework.")
+
+RESEARCH_TABS = [
+    ("", "Summary"),
+    ("methodology", "Methodology"),
+    ("architecture", "Architecture"),
+    ("results", "Results"),
+    ("limitations", "Limitations"),
+]
