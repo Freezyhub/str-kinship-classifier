@@ -448,8 +448,34 @@ def build():
     }
 
 
+# GitHub Pages serves this repository from docs/, so docs/index.html is what
+# the repository's own project URL lands on. The page itself lives one level
+# down, in docs/project/, because its figures are addressed relative to it and
+# moving it would break the copy on the portfolio too. So docs/index.html is a
+# doorway: a redirect that also renders as a readable link, for the reader whose
+# browser blocks the refresh and for anyone reading the file in the repository.
+LANDING = """<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>%s</title>
+<link rel="canonical" href="project/">
+<meta http-equiv="refresh" content="0; url=project/">
+</head>
+<body style="font-family: system-ui, sans-serif; margin: 60px auto;
+             max-width: 40em; padding: 0 20px; line-height: 1.6;">
+<p><a href="project/">%s</a></p>
+</body>
+</html>
+"""
+
+
 def main():
     os.makedirs(os.path.join(OUT_DIR, "figures"), exist_ok=True)
+    with open(os.path.join(DOCS, "index.html"), "w", encoding="utf-8",
+              newline="\n") as handle:
+        handle.write(LANDING % (esc(RS.TITLE), esc(RS.TITLE)))
     out = os.path.join(OUT_DIR, "index.html")
     with open(out, "w", encoding="utf-8", newline="\n") as handle:
         handle.write(build())
