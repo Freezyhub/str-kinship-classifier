@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Explainable Machine Learning for STR-based Kinship Classification with SciBERT-Supported Report Drafting</title>
+<meta name="description" content="Explainable machine learning for STR-based kinship classification, benchmarked against the forensic likelihood ratio. Simulated data; not validated for forensic use.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+:root {
+  --ink: #191919; --soft: #6b7280; --line: #e4e7eb; --panel: #ffffff;
+  --accent: #257de0; --accent2: #f47230;
+  --warm1: #fdf0e3; --warm2: #fbe3cd;
+  --font: 'Inter', 'Source Sans Pro', 'Segoe UI', system-ui, sans-serif;
+  --mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; font-family: var(--font); color: var(--ink);
+       background: #fff; line-height: 1.6; }
+.wrap { width: min(820px, 100% - 40px); margin: 0 auto; }
+
+/* The masthead reuses the card's warm gradient, so arriving here from the
+   card does not feel like arriving at a different project. */
+header.top { background: linear-gradient(135deg, var(--warm1) 0%, #fff 55%,
+                                         var(--warm2) 100%);
+             border-bottom: 1px solid var(--line); padding: 44px 0 36px; }
+.eyebrow { font: 600 12px/1 var(--mono); letter-spacing: .14em;
+           text-transform: uppercase; color: var(--accent); margin: 0 0 14px; }
+h1 { font-size: clamp(27px, 4vw, 40px); line-height: 1.12; margin: 0 0 14px;
+     letter-spacing: -.02em; }
+.byline { color: var(--soft); font-size: 14.5px; margin: 0; }
+.back { display: inline-block; margin-top: 22px; font-size: 14px;
+        color: var(--accent); text-decoration: none; font-weight: 600; }
+.back:hover { text-decoration: underline; }
+
+.banner { margin: 26px 0 0; padding: 13px 16px; border-radius: 10px;
+          background: #fff8ed; border: 1px solid #f3dcc0;
+          color: #7c4a12; font-size: 14px; }
+
+nav.toc { margin: 30px 0 0; padding: 0; display: flex; flex-wrap: wrap;
+          gap: 8px; list-style: none; }
+nav.toc a { font-size: 13.5px; text-decoration: none; color: var(--soft);
+            border: 1px solid var(--line); border-radius: 999px;
+            padding: 5px 13px; background: #fff; }
+nav.toc a:hover { color: var(--accent); border-color: var(--accent); }
+
+section { padding: 40px 0 4px; border-top: 1px solid var(--line);
+          margin-top: 40px; }
+section:first-of-type { border-top: 0; margin-top: 0; }
+h2 { font-size: 25px; margin: 0 0 20px; letter-spacing: -.01em; }
+h3 { font-size: 17px; margin: 30px 0 10px; }
+h4 { font-size: 15px; margin: 0 0 4px; }
+p { margin: 0 0 14px; }
+code { font-family: var(--mono); font-size: .9em; background: #f4f6f8;
+       padding: 1.5px 5px; border-radius: 4px; }
+.note { color: var(--soft); font-size: 14px; }
+.warn { background: #fff8ed; border: 1px solid #f3dcc0; color: #7c4a12;
+        padding: 13px 16px; border-radius: 10px; font-size: 14.5px; }
+ul { margin: 0 0 14px; padding-left: 20px; }
+li { margin-bottom: 7px; }
+
+.tiles { display: grid; gap: 12px; margin: 0 0 18px;
+         grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); }
+.tile { border: 1px solid var(--line); border-radius: 12px; padding: 15px 16px;
+        background: var(--panel); }
+.tile b { display: block; font-size: 25px; letter-spacing: -.02em;
+          color: var(--accent); line-height: 1.1; }
+.tile span { display: block; font-size: 13.5px; font-weight: 600;
+             margin-top: 3px; }
+.tile em { display: block; font-size: 12.5px; color: var(--soft);
+           font-style: normal; margin-top: 2px; }
+
+.stages { list-style: none; counter-reset: s; margin: 0 0 18px; padding: 0; }
+.stages li { counter-increment: s; position: relative; padding: 0 0 16px 40px;
+             border-left: 2px solid var(--line); margin-left: 13px; }
+.stages li:last-child { border-left-color: transparent; padding-bottom: 0; }
+.stages li::before { content: counter(s); position: absolute; left: -14px;
+    top: 0; width: 26px; height: 26px; border-radius: 50%;
+    background: var(--accent); color: #fff; font-size: 13px; font-weight: 600;
+    display: grid; place-items: center; }
+.stages p { color: var(--soft); font-size: 14.5px; margin: 0; }
+
+.funnel { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 18px; }
+.step { flex: 1 1 110px; border: 1px solid var(--line); border-radius: 10px;
+        padding: 12px 14px; background: var(--panel); }
+.step b { display: block; font-size: 20px; color: var(--accent);
+          letter-spacing: -.02em; }
+.step span { font-size: 12.5px; color: var(--soft); }
+
+.scroll { overflow-x: auto; margin: 0 0 16px; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+.grid th, .grid td { border: 1px solid var(--line); padding: 8px 11px;
+                     text-align: left; white-space: nowrap; }
+.grid thead th { background: #f7f9fb; font-size: 12.5px; color: var(--soft);
+                 text-transform: uppercase; letter-spacing: .05em; }
+.grid tbody th { font-weight: 600; }
+.pairs { margin: 0 0 16px; }
+.pairs th, .pairs td { border-bottom: 1px solid var(--line); padding: 9px 0;
+                       text-align: left; vertical-align: top; }
+.pairs thead th { font-size: 12.5px; color: var(--soft);
+                  text-transform: uppercase; letter-spacing: .05em; }
+.pairs tbody th { width: 34%; padding-right: 16px; font-weight: 600; }
+.pairs tbody td { color: var(--soft); }
+
+figure { margin: 0 0 18px; }
+figure img { width: 100%; height: auto; border: 1px solid var(--line);
+             border-radius: 10px; background: #fff; }
+figcaption { font-size: 13.5px; color: var(--soft); margin-top: 8px; }
+
+details { border: 1px solid var(--line); border-radius: 10px; margin: 0 0 16px;
+          background: var(--panel); }
+summary { cursor: pointer; padding: 12px 16px; font-weight: 600;
+          font-size: 14.5px; }
+details .inner { padding: 0 16px 8px; }
+
+.formula { font-family: var(--mono); font-size: 14px; background: #f7f9fb;
+           border: 1px solid var(--line); border-radius: 10px;
+           padding: 13px 16px; margin: 0 0 12px; overflow-x: auto; }
+.loci { font-family: var(--mono); font-size: 13px; color: var(--soft);
+        background: #f7f9fb; border: 1px solid var(--line);
+        border-radius: 10px; padding: 13px 16px; margin: 0 0 16px;
+        word-spacing: .2em; }
+
+footer.end { margin-top: 52px; border-top: 1px solid var(--line);
+             background: #fafbfc; padding: 30px 0; }
+.links { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 16px; }
+.links a { font-size: 14px; font-weight: 600; text-decoration: none;
+           color: #fff; background: var(--ink); border-radius: 9px;
+           padding: 9px 16px; }
+.links a.ghost { background: #fff; color: var(--ink);
+                 border: 1px solid var(--line); }
+footer.end p { font-size: 13px; color: var(--soft); margin: 0; }
+
+@media (max-width: 620px) {
+  .pairs tbody th { width: auto; display: block; padding-bottom: 2px; }
+  .pairs tbody td { display: block; padding-top: 0; }
+  .grid th, .grid td { white-space: normal; }
+}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <p class="eyebrow">Forensic genomics &middot; Explainable ML</p>
+  <h1>Explainable Machine Learning for STR-based Kinship Classification with SciBERT-Supported Report Drafting</h1>
+  <p class="byline">Afeez Oluwaseun Akande, Pradeep Hewage, Ogunlola John Olalere, Adedeji Edward Adesola, Daniel Ndifreke Samuel and Oluwatosin Henry Oladiran<br>University of Greater Manchester, Bolton, England</p>
+  <p class="banner">The profiles behind every figure on this page were simulated, not collected from people. The work is a methods demonstration and has not been validated for forensic or legal use.</p>
+  <nav class="toc"><a href="#summary">Summary</a><a href="#methodology">Methodology</a><a href="#architecture">Architecture</a><a href="#results">Results</a><a href="#limitations">Limitations</a></nav>
+</div></header>
+
+<main class="wrap">
+<section id="summary"><h2>Summary</h2><h3>The problem</h3>
+<p>Kinship testing on short tandem repeats underpins parentage disputes, immigration cases, disaster victim identification and sexual assault investigations. The likelihood ratio that courts rely on depends on a population-specific allele frequency database, and many laboratories - particularly in low-resource regions - cannot readily obtain or afford one. Where a database is absent, outdated, or borrowed from a demographically distant population, the resulting figures rest on a weaker foundation.</p>
+<p>A second obstacle is trust. A classifier that returns a relationship label without any account of its reasoning is hard to defend under cross-examination, and courts have grown wary of opaque algorithmic output in evidentiary contexts.</p>
+<h3>What was built</h3>
+<div class="tiles"><div class="tile"><b>98.75%</b><span>Best test accuracy</span><em>XGBoost, LightGBM and TabNet alike</em></div><div class="tile"><b>8</b><span>Architectures compared</span><em>on one shared feature set</em></div><div class="tile"><b>24</b><span>Autosomal STR loci</span><em>13 CODIS core plus 11</em></div><div class="tile"><b>93.0%</b><span>SciBERT report accuracy</span><em>eleven-class conclusion selection</em></div></div>
+<p>An end-to-end pipeline addressing three pressure points together - classification accuracy, explainability and reporting automation - which the paper notes no single prior study brings together.</p>
+<ol class="stages"><li><h4>Simulate</h4><p>1,600 synthetic profiles over 24 loci, built from published allele frequencies under Mendelian inheritance and Hardy-Weinberg assumptions.</p></li><li><h4>Pair</h4><p>800 balanced pairwise comparisons across five relationship categories, split at whole-pedigree level so no family appears in both training and test.</p></li><li><h4>Engineer</h4><p>17 features encoding the reasoning an analyst applies by hand: IBS counts, opposing homozygotes, parent-child compatibility and allelic gaps.</p></li><li><h4>Train</h4><p>Eight architectures under one 80:20 split with five-fold group-aware cross-validation.</p></li><li><h4>Benchmark</h4><p>A classical likelihood ratio computed independently for the same test pairs, hypothesis by hypothesis.</p></li><li><h4>Explain</h4><p>SHAP TreeExplainer on 200 background instances, giving both global and per-prediction attributions.</p></li><li><h4>Draft</h4><p>A fine-tuned SciBERT classifier selects one of eleven relationship-and-conclusion templates for analyst review.</p></li></ol>
+<details><summary>The workflow as the paper draws it</summary><div class="inner"><figure><img src="figures/pipeline.png" alt="The study's workflow, from STR genotype data through exploratory analysis and feature engineering to eight models, selection, explainability and the SciBERT report." loading="lazy"><figcaption>The study's workflow, from STR genotype data through exploratory analysis and feature engineering to eight models, selection, explainability and the SciBERT report.</figcaption></figure></div></details>
+<h3>Where it sits among prior work</h3>
+<div class="scroll"><table class="grid"><thead><tr><th>Study</th><th>Task</th><th>Reported</th><th>Scope</th></tr></thead><tbody><tr><td>Khalid and Nafea</td><td>Paternity, 15 loci, Iraqi families</td><td>99.3%</td><td>Binary parent-child</td></tr><tr><td>Khalid and Khamiss</td><td>Missing-person identification</td><td>99.7%</td><td>One relationship category</td></tr><tr><td>Sorgic et al.</td><td>Detecting incestuous relations</td><td>90.05%</td><td>Several hypotheses</td></tr><tr><td>This paper</td><td>Five categories, 24 loci</td><td>98.75%</td><td>Multi-class, explained, reported</td></tr></tbody></table></div>
+<p class="note">The higher single-relationship figures above were obtained on binary tasks. Separating five categories at once is a harder problem, which accounts for the modestly lower ceiling here.</p>
+<h3>Conclusion</h3>
+<p class="warn">The study demonstrates the technical feasibility of applying explainable machine learning to idealised, synthetically generated autosomal STR comparisons. It establishes a proof of concept, not a validated alternative to forensic likelihood-ratio analysis.</p></section>
+<section id="methodology"><h2>Methodology</h2><h3>Design</h3>
+<p>A quantitative, positivist design: kinship classification treated as an empirically testable problem, with standardised replicable metrics rather than subjective judgement as the basis for comparing models. Consent and privacy constraints around human genetic case data drove the decision to simulate profiles rather than collect them.</p>
+<h3>The dataset</h3>
+<div class="funnel"><div class="step"><b>1,600</b><span>simulated profiles</span></div><div class="step"><b>800</b><span>balanced pairs</span></div><div class="step"><b>5</b><span>relationship categories</span></div><div class="step"><b>160</b><span>held-out test pairs</span></div><div class="step"><b>158</b><span>classified correctly</span></div></div>
+<table class="pairs"><thead><tr><th></th><th>  </th></tr></thead><tbody><tr><th>Profiles simulated</th><td>1,600</td></tr><tr><th>Pairwise comparisons</th><td>800, balanced</td></tr><tr><th>Loci per profile</th><td>24 autosomal STR</td></tr><tr><th>Relationship categories</th><td>Parent-child, full sibling, half sibling, avuncular, unrelated</td></tr><tr><th>Split</th><td>80:20, five-fold group-aware cross-validation</td></tr><tr><th>Test pairs</th><td>160, of which 158 were classified correctly</td></tr><tr><th>Leakage control</th><td>Partitioned at whole-pedigree level; an automated audit confirmed no individual, founder or family identifier crossed partitions</td></tr><tr><th>Fitted on training data only</th><td>Feature scaling, feature selection and hyperparameter tuning</td></tr><tr><th>Ethics</th><td>No human subjects. Exemption confirmed via Form RE1, University of Greater Manchester</td></tr></tbody></table>
+<h3>The panel</h3>
+<p>24 autosomal loci - the 13 original CODIS core loci together with D10S1248, D12S391, D19S433, D1S1656, D22S1045, D2S1338, D2S441, D6S1043, Penta D, Penta E and SE33.</p>
+<p class="loci">CSF1PO, D10S1248, D12S391, D13S317, D16S539, D18S51, D19S433, D1S1656, D21S11, D22S1045, D2S1338, D2S441, D3S1358, D5S818, D6S1043, D7S820, D8S1179, FGA, Penta D, Penta E, SE33, TH01, TPOX, vWA</p>
+<h3>Feature engineering</h3>
+<p>17 features derived from the reasoning a forensic analyst applies manually, rather than raw genotypes fed straight into each model:</p>
+<ul><li><b>Identity-by-state counts and proportions</b> - how many loci show zero, one or two shared alleles.</li><li><b>Opposing homozygote counts</b> - loci where both individuals are homozygous for different alleles, a pattern that argues strongly against relatedness.</li><li><b>Parent-child compatibility indicators</b> - whether an alleged parent and child share at least one allele at every locus, encoding the Mendelian constraint directly into the feature space.</li><li><b>Allelic gap statistics</b> - how close allele sizes are, letting the models use graded similarity rather than exact matches alone.</li></ul>
+<p class="note">Computed identically for all eight models, so the comparison is fair.</p>
+<h3>The likelihood ratio benchmark</h3>
+<p>A classical LR was computed independently for the same test pairs using the same allele frequency data, one relationship hypothesis at a time against the unrelated alternative. Per-locus indices combine multiplicatively across the 24 loci under linkage equilibrium, in log space for numerical stability, and the posterior follows from Bayes' theorem at a 1:1 prior - the convention absent case-specific prior information.</p>
+<p class="formula">log&#8321;&#8320; C = &#8721;&#7522;&#8331;&#8321;&#772;&#178;&#8308; log&#8321;&#8320;(index&#7522;)</p>
+<p class="formula">P(posterior) = (C &#215; prior) / ((C &#215; prior) + (1 &#8722; prior))</p>
+<p class="note">This is the arithmetic the Relationship testing page runs.</p></section>
+<section id="architecture"><h2>Architecture</h2><h3>Eight architectures, one protocol</h3>
+<p>Trained and compared under an 80:20 train-test split with five-fold group-aware cross-validation.</p>
+<table class="pairs"><thead><tr><th>Model</th><th>  </th></tr></thead><tbody><tr><th>SVM</th><td>A classical kernel-based baseline.</td></tr><tr><th>XGBoost</th><td>Gradient-boosted trees tuned for non-linear feature interactions.</td></tr><tr><th>LightGBM</th><td>The second gradient-boosting family, for comparison.</td></tr><tr><th>MLP</th><td>Two hidden layers, dropout and batch normalisation - the feed-forward neural baseline.</td></tr><tr><th>TabNet</th><td>Attention-based, built for tabular data, with interpretable sequential feature selection in its design.</td></tr><tr><th>LSTM</th><td>Applied to locus-ordered sequences, to test whether recurrent modelling uncovers inter-locus dependencies.</td></tr><tr><th>LSTM-XGBoost</th><td>The LSTM reused purely as an embedding generator, feeding XGBoost.</td></tr><tr><th>GAT</th><td>Each locus a graph node joined by learned attention weights, letting the network weigh pairwise locus relationships.</td></tr></tbody></table>
+<h3>What each model actually received</h3>
+<p>The eight did not all consume the same tensor, though all derive from the same genotype pairs:</p>
+<table class="pairs"><thead><tr><th>Models</th><th>  </th></tr></thead><tbody><tr><th>SVM, XGBoost, LightGBM, MLP, TabNet</th><td>The 17 aggregate engineered features</td></tr><tr><th>LSTM</th><td>A sequence of 24 loci with 9 comparison features each, ordered alphabetically by locus name</td></tr><tr><th>GAT</th><td>Each locus a node with 9-dimensional attributes; edges fully connected in both directions with self-loops</td></tr><tr><th>LSTM-XGBoost hybrid</th><td>The LSTM's 128-dimensional embedding fed to XGBoost as input</td></tr></tbody></table>
+<h3>Explainability and report drafting</h3>
+<p>SHAP values came from a TreeExplainer fitted on 200 background training instances, giving both global summaries and per-prediction attributions. The reporting stage closes the pipeline:</p>
+<table class="pairs"><thead><tr><th></th><th>  </th></tr></thead><tbody><tr><th>Base checkpoint</th><td>allenai/scibert_scivocab_uncased</td></tr><tr><th>Task</th><td>Eleven-class classification over combined relationship and conclusion categories</td></tr><tr><th>Learning rate</th><td>3 x 10^-5</td></tr><tr><th>Epochs</th><td>6</td></tr><tr><th>Validation macro F1</th><td>86.2%</td></tr><tr><th>Test accuracy</th><td>93.0%</td></tr><tr><th>Test macro F1</th><td>88.6%</td></tr><tr><th>Test weighted F1</th><td>90.8%</td></tr><tr><th>The one class it missed</th><td>The inconclusive full-sibling outcome, ambiguous even for expert analysts</td></tr></tbody></table>
+<p class="warn"><b>SciBERT classifies; it does not write.</b> It reads a flattened string of the case facts and returns one of eleven relationship-and-conclusion labels by argmax. That label selects a hand-written template, which is then filled. Every word of the conclusion was written by the researchers. All generated text is a proposal requiring analyst review, not a finished report.</p></section>
+<section id="results"><h2>Results</h2><p class="note">Every figure in this section is reported in the paper. Numbers produced by the model running in this repository are kept on the project's own pages, so the two can never be read as one set of results.</p>
+<h3>Comparative performance</h3>
+<div class="scroll"><table class="grid"><thead><tr><th>Model</th><th>CV F1 (weighted)</th><th>Accuracy</th><th>F1 (weighted)</th><th>Recall (weighted)</th><th>Precision (weighted)</th><th>ROC-AUC (macro)</th><th>PR-AUC (micro)</th></tr></thead><tbody><tr><th>XGBoost</th><td>98.27%</td><td>98.75%</td><td>98.75%</td><td>98.75%</td><td>98.87%</td><td>99.81%</td><td>99.75%</td></tr><tr><th>LightGBM</th><td>97.94%</td><td>98.75%</td><td>98.75%</td><td>98.75%</td><td>98.87%</td><td>99.85%</td><td>99.70%</td></tr><tr><th>TabNet</th><td>98.12%</td><td>98.75%</td><td>98.75%</td><td>98.75%</td><td>98.87%</td><td>99.58%</td><td>99.65%</td></tr><tr><th>SVM</th><td>97.17%</td><td>98.12%</td><td>98.12%</td><td>98.12%</td><td>98.38%</td><td>99.66%</td><td>99.66%</td></tr><tr><th>MLP</th><td>97.48%</td><td>98.12%</td><td>98.12%</td><td>98.12%</td><td>98.38%</td><td>99.94%</td><td>99.84%</td></tr><tr><th>GAT</th><td>97.33%</td><td>98.12%</td><td>98.12%</td><td>98.12%</td><td>98.38%</td><td>99.47%</td><td>99.54%</td></tr><tr><th>LSTM-XGBoost (hybrid)</th><td>96.69%</td><td>96.88%</td><td>96.85%</td><td>96.88%</td><td>96.91%</td><td>99.47%</td><td>99.31%</td></tr><tr><th>LSTM (standalone)</th><td>97.18%</td><td>95.00%</td><td>94.99%</td><td>95.00%</td><td>95.44%</td><td>99.00%</td><td>99.83%</td></tr></tbody></table></div>
+<p class="note">Table I of the paper, transcribed. Scroll it sideways for the remaining metrics.</p>
+<details><summary>Table I as the paper prints it</summary><div class="inner"><figure><img src="figures/table1.png" alt="Table I as printed: classification performance of all eight models on the STR kinship test set." loading="lazy"><figcaption>Table I as printed: classification performance of all eight models on the STR kinship test set.</figcaption></figure></div></details>
+<p>XGBoost, LightGBM and TabNet each reached <b>98.75%</b> accuracy - 158 of the 160 test pairs. XGBoost took the strongest overall result, while TabNet matched it with built-in interpretability the boosted trees do not share. SVM, MLP and GAT clustered at 98.125%; the highest ROC-AUC of all eight, 99.94%, went to the MLP.</p>
+<p>The standalone LSTM was weakest at <b>95.00%</b>, consistent with the expectation that recurrent architectures suit genuinely sequential data and STR loci carry no inherent order. Reused as a feature extractor inside the hybrid, the same network rose to 96.875% - its value lies in representation learning, not end-to-end prediction.</p>
+<p>The GAT gained comparatively little from explicit graph modelling, which suggests the engineered IBS and compatibility features had already captured most of the relational signal.</p>
+<h3>What drove the predictions</h3>
+<figure><img src="figures/shap-importance.png" alt="Mean absolute SHAP value per feature for XGBoost, split by the relationship class each contribution supports." loading="lazy"><figcaption>Mean absolute SHAP value per feature for XGBoost, split by the relationship class each contribution supports.</figcaption></figure>
+<p>The four features at the top are the ones a forensic analyst weighs by hand - how many loci share no allele, one allele, both alleles, and how many are consistent with a parent-child transmission. That the model leans on these rather than on incidental correlations is the argument that its accuracy rests on biologically coherent reasoning.</p>
+<p>The stacked colours carry a second finding. No single feature decides every class: <b>count_ibs2</b> is almost entirely full-sibling evidence, <b>count_ibs0</b> and <b>count_pc_compatible</b> are what separate unrelated pairs, and <b>count_ibs1</b> is where the half-sibling and avuncular classes live - which is precisely the pair the method cannot tell apart. The two features at the bottom, <code>missing_loci</code> and <code>total_loci</code>, contribute nothing at all: with a complete 24-locus panel they never vary, so the model correctly ignores them.</p>
+<details><summary>Every feature, in the order SHAP put them</summary><div class="inner"><div class="scroll"><table class="grid"><thead><tr><th>Feature</th><th>What it counts</th><th>Class it mostly supports</th></tr></thead><tbody><tr><td>count_ibs0</td><td>Loci sharing no allele</td><td>unrelated</td></tr><tr><td>count_ibs1</td><td>Loci sharing one allele</td><td>half siblings</td></tr><tr><td>count_pc_compatible</td><td>Loci consistent with parent-child</td><td>unrelated</td></tr><tr><td>count_ibs2</td><td>Loci sharing both alleles</td><td>full siblings</td></tr><tr><td>prop_ibs1</td><td>Share of loci sharing one allele</td><td>avuncular</td></tr><tr><td>std_best_gap</td><td>Spread of the closest allele distances</td><td>half siblings</td></tr><tr><td>mean_best_gap</td><td>Mean closest allele distance</td><td>half siblings</td></tr><tr><td>mean_min_gap</td><td>Mean smallest allele distance</td><td>half siblings</td></tr><tr><td>prop_ibs2</td><td>Share of loci sharing both alleles</td><td>full siblings</td></tr><tr><td>std_min_gap</td><td>Spread of smallest allele distances</td><td>half siblings</td></tr><tr><td>pc_inconsistent_loci</td><td>Loci breaking parent-child compatibility</td><td>parent-child</td></tr><tr><td>count_opp_homozygotes</td><td>Both homozygous, different alleles</td><td>unrelated</td></tr><tr><td>prop_opp_homozygotes</td><td>Share of opposing homozygotes</td><td>unrelated</td></tr><tr><td>prop_ibs0</td><td>Share of loci sharing no allele</td><td>unrelated</td></tr><tr><td>missing_loci</td><td>Loci not typed</td><td>none</td></tr><tr><td>total_loci</td><td>Loci on the panel</td><td>none</td></tr></tbody></table></div><p class="note">Order and dominant class are read from the paper's own figure, which is reproduced above. The paper prints no table of SHAP values, so no numbers are quoted here: the figure is the record, and inventing magnitudes to redraw it would add nothing the source supports.</p></div></details>
+<details><summary>How the top features interact</summary><div class="inner"><figure><img src="figures/shap-interactions.png" alt="SHAP interaction values among the five strongest features." loading="lazy"><figcaption>SHAP interaction values among the five strongest features.</figcaption></figure><p>The off-diagonal panels show where one feature changes what another is worth. <code>count_pc_compatible</code> against <code>count_ibs0</code> is the clearest: once a pair already fails Mendelian compatibility at several loci, further loci sharing no allele add little - the exclusion has already been made.</p></div></details>
+<h3>Against the likelihood ratio</h3>
+<p>Comparing the best classifier against LR-based hypothesis testing on the same test pairs showed strong concordance: the predicted class consistently aligned with the hypothesis the LR favoured. The practical distinction is scope. The likelihood ratio weighs one hypothesis against an alternative at a time and needs a population-specific allele frequency database; the trained classifier separates five categories at once and does not consult that database at inference time.</p>
+<p class="note">Rebuilding that benchmark turned up two errors in the per-locus index formulas. What correcting them changes is measured on the project page; it does not alter the finding above.</p>
+<h3>Report drafting</h3>
+<p>The fine-tuned SciBERT reached <b>93.0%</b> test accuracy, a macro F1 of 88.6% and a weighted F1 of 90.8%, with perfect per-class precision and recall for most relationship-outcome categories. The one label it never got right was the inconclusive full-sibling outcome - a class that is inherently ambiguous even for expert analysts.</p></section>
+<section id="limitations"><h2>Limitations</h2><h3>What these findings do not support</h3>
+<ul><li>The data are synthetic and carry no allele drop-out, stutter, partial degradation or genotyping error, so the accuracies are an upper bound rather than an estimate of casework performance.</li><li>Mutation, population substructure and null alleles were not modelled, which restricts the evaluation to idealised single-source profiles.</li><li>Training profiles were generated from one population-specific frequency database, so the findings demonstrate in-distribution feasibility, not population-independent validity.</li><li>The pipeline has not been evaluated on independent populations, laboratory-generated profiles, degraded samples or operational casework.</li><li>The SciBERT module occasionally produces awkward phrasing that an analyst must correct before use.</li></ul>
+<h3>Where the work goes next</h3>
+<ul><li>Validate against real forensic casework.</li><li>Extend to X-STR, SNP and next-generation sequencing markers to strengthen distant-relationship inference.</li><li>Add uncertainty quantification and cross-population validation to improve calibration and international transferability.</li></ul>
+<h3>Ethics</h3>
+<p>The work involved no human subjects, animal subjects or human tissue. Ethical exemption was confirmed via the University of Greater Manchester's Form RE1 Research Ethics Checklist, reviewed by the School/Centre Research Ethics Officer. All STR profiles were synthetically generated, with likelihood-ratio calculations drawing on published population allele-frequency data.</p></section>
+</main>
+
+<footer class="end"><div class="wrap">
+  <div class="links">
+    <a href="https://github.com/Freezyhub/str-kinship-classifier">The code on GitHub</a>
+    <a class="ghost" href="https://freezyhub.github.io/projects.html">Back to the projects</a>
+  </div>
+  <p>The profiles behind every figure on this page were simulated, not collected from people. The work is a methods demonstration and has not been validated for forensic or legal use.</p>
+</div></footer>
+</body>
+</html>
