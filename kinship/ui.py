@@ -86,19 +86,16 @@ def model_status(bundle) -> bool:
     return False
 
 
-def sidebar_about(bundle) -> None:
-    with st.sidebar:
-        st.markdown("### Model")
-        if bundle.ready:
-            st.markdown("**%s**" % bundle.model_name)
-            metrics = bundle.card.get("test_metrics", {})
-            if metrics:
-                st.metric("Test accuracy", "%.1f%%" % (100 * metrics.get("Accuracy", 0)))
-                st.metric("Weighted F1", "%.3f" % metrics.get("F1_weighted", 0))
-        else:
-            st.caption("not loaded")
+def sidebar_disclaimer() -> None:
+    """The one thing that belongs in the sidebar on every page.
 
-        st.markdown("---")
+    This used to also carry the demo model's name and test metrics. They
+    were the first numbers a visitor saw, in a panel that followed them
+    across all three pages, with nothing beside them to say they came from
+    simulated data and a model trained to demonstrate the method. The
+    project page states them in context instead.
+    """
+    with st.sidebar:
         st.caption(
             "Simulated training data. Methods demonstration only - not "
             "validated for forensic casework."

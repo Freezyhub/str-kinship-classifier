@@ -18,8 +18,7 @@ from kinship import infographics as G
 from kinship import research as RS
 from kinship import ui
 
-bundle = ui.get_bundle()
-ui.sidebar_about(bundle)
+ui.sidebar_disclaimer()
 
 st.title("The research")
 st.caption(RS.TITLE)

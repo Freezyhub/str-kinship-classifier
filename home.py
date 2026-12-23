@@ -18,7 +18,7 @@ from kinship import research as RS
 from kinship import ui
 
 bundle = ui.get_bundle()
-ui.sidebar_about(bundle)
+ui.sidebar_disclaimer()
 
 @st.cache_data(show_spinner=False)
 def _load_csv(name):
