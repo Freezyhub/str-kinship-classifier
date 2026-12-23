@@ -11,9 +11,9 @@ Two rules are load-bearing here rather than decorative:
     span 95.00% to 98.75%, and a bar chart must start at zero, which would
     render the whole comparison as eight bars of visually identical height. A
     dot plot may carry a clipped axis honestly.
-  * the SHAP figure is a bar chart anchored at zero, because the paper gives an
-    order rather than magnitudes and a bar invites comparison of lengths that
-    the source supports only as a ranking.
+  * there is no SHAP chart here. The paper has its own, with per-class
+    magnitudes this module would have to invent to redraw, so the page shows
+    the paper's figure instead.
 """
 
 from typing import List, Sequence, Tuple
@@ -143,33 +143,6 @@ def model_comparison(frame, dark: bool = False) -> go.Figure:
                         title=None, tickfont=dict(color=soft), zeroline=False)
     figure.update_yaxes(title=None, tickfont=dict(color=ink), showgrid=False)
     return figure
-
-
-def shap_ranking(features: Sequence[Tuple[str, str, float]],
-                 dark: bool = False) -> go.Figure:
-    """The order SHAP put the features in."""
-    names = [label for _, label, _ in features][::-1]
-    values = [weight for _, _, weight in features][::-1]
-    keys = [key for key, _, _ in features][::-1]
-    blue = BLUE_DARK if dark else BLUE
-    ink = "#efefef" if dark else INK
-    soft = "#9c9c9c" if dark else INK_SOFT
-
-    figure = go.Figure(go.Bar(
-        x=values, y=names, orientation="h", marker=dict(color=blue),
-        width=0.62, customdata=keys,
-        hovertemplate="%{customdata}<br>%{y}<extra></extra>"))
-    figure.update_layout(
-        template="simple_white", height=300,
-        margin=dict(l=10, r=20, t=16, b=10), showlegend=False,
-        paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
-        font=dict(color=ink), bargap=0.38,
-    )
-    figure.update_xaxes(visible=False, range=[0, 1.06])
-    figure.update_yaxes(title=None, tickfont=dict(color=ink), showgrid=False)
-    return figure
-
-
 RELATIONSHIP_LABELS = {
     "parent_child": "Parent-child",
     "full_sibs": "Full siblings",

@@ -195,3 +195,64 @@ def test_the_report_falls_back_rather_than_contradict_itself():
                   "confidence": 0.508, "metrics": {"precision": 0.4}}
     html = R.render_html(result, {}, prediction)
     assert "classifier predicted a half-sibling relationship" not in html
+
+
+# --------------------------------------------------------------------------
+# The paper's own figures
+# --------------------------------------------------------------------------
+
+def test_every_declared_figure_is_actually_in_the_repository():
+    """A figure that silently fails to load leaves a caption promising
+    evidence that is not there."""
+    import os
+
+    root = os.path.join(os.path.dirname(os.path.dirname(
+        os.path.abspath(__file__))), "docs")
+    for key, (path, caption) in RS.FIGURES.items():
+        full = os.path.join(root, path)
+        assert os.path.exists(full), "%s missing: %s" % (key, path)
+        assert os.path.getsize(full) > 1024, key
+        assert caption.strip(), key
+
+
+def test_the_transcribed_table_matches_the_printed_one():
+    """Table I is retyped from the paper, so the two can drift. These are the
+    figures the paper prints; if the transcription is edited, this fails."""
+    printed = {
+        "XGBoost": (98.27, 98.75, 98.75, 98.75, 98.87, 99.81, 99.75),
+        "LightGBM": (97.94, 98.75, 98.75, 98.75, 98.87, 99.85, 99.70),
+        "TabNet": (98.12, 98.75, 98.75, 98.75, 98.87, 99.58, 99.65),
+        "SVM": (97.17, 98.125, 98.12, 98.125, 98.38, 99.66, 99.66),
+        "MLP": (97.48, 98.125, 98.12, 98.125, 98.38, 99.94, 99.84),
+        "GAT": (97.33, 98.125, 98.12, 98.125, 98.38, 99.47, 99.54),
+        "LSTM-XGBoost (hybrid)": (96.69, 96.875, 96.85, 96.875, 96.91,
+                                  99.47, 99.31),
+        "LSTM (standalone)": (97.18, 95.00, 94.99, 95.00, 95.44, 99.00,
+                              99.83),
+    }
+    table = RS.MODEL_TABLE.set_index("Model")
+    assert set(table.index) == set(printed)
+    for model, values in printed.items():
+        assert tuple(table.loc[model]) == values, model
+
+
+def test_the_shap_ranking_quotes_no_magnitudes():
+    """The paper prints no SHAP values, only a figure. Numbers read off a
+    chart by eye would look like data and would not be."""
+    for feature, description, dominant in RS.SHAP_FEATURES:
+        assert isinstance(feature, str) and isinstance(description, str)
+        assert isinstance(dominant, str)
+    assert "no table of SHAP values" in RS.SHAP_NOTE
+
+
+def test_the_strongest_features_are_the_ones_the_paper_names():
+    top = [feature for feature, _, _ in RS.SHAP_FEATURES[:4]]
+    assert top == ["count_ibs0", "count_ibs1", "count_pc_compatible",
+                   "count_ibs2"]
+
+
+def test_the_constant_features_are_last():
+    """missing_loci and total_loci never vary on a complete panel, so they
+    must sit at the bottom of the ranking."""
+    tail = [feature for feature, _, _ in RS.SHAP_FEATURES[-2:]]
+    assert set(tail) == {"missing_loci", "total_loci"}

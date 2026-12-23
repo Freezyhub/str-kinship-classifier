@@ -58,21 +58,78 @@ MODEL_TABLE = pd.DataFrame(
 # --------------------------------------------------------------------------
 
 SHAP_FEATURES = [
-    ("count_ibs0", "Loci sharing no allele", 1.00),
-    ("count_ibs1", "Loci sharing one allele", 0.92),
-    ("count_pc_compatible", "Loci consistent with parent-child", 0.78),
-    ("count_ibs2", "Loci sharing both alleles", 0.65),
-    ("allelic gap statistics", "Distance between repeat counts", 0.31),
-    ("opposing homozygotes", "Both homozygous, different alleles", 0.24),
+    ("count_ibs0", "Loci sharing no allele", "unrelated"),
+    ("count_ibs1", "Loci sharing one allele", "half siblings"),
+    ("count_pc_compatible", "Loci consistent with parent-child", "unrelated"),
+    ("count_ibs2", "Loci sharing both alleles", "full siblings"),
+    ("prop_ibs1", "Share of loci sharing one allele", "avuncular"),
+    ("std_best_gap", "Spread of the closest allele distances", "half siblings"),
+    ("mean_best_gap", "Mean closest allele distance", "half siblings"),
+    ("mean_min_gap", "Mean smallest allele distance", "half siblings"),
+    ("prop_ibs2", "Share of loci sharing both alleles", "full siblings"),
+    ("std_min_gap", "Spread of smallest allele distances", "half siblings"),
+    ("pc_inconsistent_loci", "Loci breaking parent-child compatibility",
+     "parent-child"),
+    ("count_opp_homozygotes", "Both homozygous, different alleles", "unrelated"),
+    ("prop_opp_homozygotes", "Share of opposing homozygotes", "unrelated"),
+    ("prop_ibs0", "Share of loci sharing no allele", "unrelated"),
+    ("missing_loci", "Loci not typed", "none"),
+    ("total_loci", "Loci on the panel", "none"),
 ]
 
 SHAP_NOTE = (
-    "The paper names the first four as the features with the greatest mean "
-    "absolute contribution, with allelic gap statistics and the "
-    "opposing-homozygote count contributing at lower but still meaningful "
-    "magnitude. It prints no numeric ranking, so the bar lengths below show "
-    "that stated order and no more; they are not read off the paper's chart."
+    "Order and dominant class are read from the paper's own figure, which is "
+    "reproduced above. The paper prints no table of SHAP values, so no "
+    "numbers are quoted here: the figure is the record, and inventing "
+    "magnitudes to redraw it would add nothing the source supports."
 )
+
+SHAP_FINDING = (
+    "The four features at the top are the ones a forensic analyst weighs by "
+    "hand - how many loci share no allele, one allele, both alleles, and how "
+    "many are consistent with a parent-child transmission. That the model "
+    "leans on these rather than on incidental correlations is the argument "
+    "that its accuracy rests on biologically coherent reasoning."
+)
+
+SHAP_PER_CLASS = (
+    "The stacked colours carry a second finding. No single feature decides "
+    "every class: **count_ibs2** is almost entirely full-sibling evidence, "
+    "**count_ibs0** and **count_pc_compatible** are what separate unrelated "
+    "pairs, and **count_ibs1** is where the half-sibling and avuncular "
+    "classes live - which is precisely the pair the method cannot tell apart. "
+    "The two features at the bottom, `missing_loci` and `total_loci`, "
+    "contribute nothing at all: with a complete 24-locus panel they never "
+    "vary, so the model correctly ignores them."
+)
+
+# --------------------------------------------------------------------------
+# The paper's own figures
+# --------------------------------------------------------------------------
+
+FIGURES = {
+    "pipeline": (
+        "figures/pipeline.png",
+        "The study's workflow, from STR genotype data through exploratory "
+        "analysis and feature engineering to eight models, selection, "
+        "explainability and the SciBERT report.",
+    ),
+    "table1": (
+        "figures/table1.png",
+        "Table I as printed: classification performance of all eight models "
+        "on the STR kinship test set.",
+    ),
+    "shap_importance": (
+        "figures/shap-importance.png",
+        "Mean absolute SHAP value per feature for XGBoost, split by the "
+        "relationship class each contribution supports.",
+    ),
+    "shap_interactions": (
+        "figures/shap-interactions.png",
+        "SHAP interaction values among the five strongest features.",
+    ),
+}
+
 
 # --------------------------------------------------------------------------
 # The pipeline, stage by stage

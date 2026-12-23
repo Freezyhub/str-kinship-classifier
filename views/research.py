@@ -28,6 +28,23 @@ summary, methodology, architecture, results, limits = st.tabs(
     ["Summary", "Methodology", "Architecture", "Results", "Limitations"])
 
 
+FIGURE_ROOT = os.path.join(os.path.dirname(os.path.dirname(
+    os.path.abspath(__file__))), "docs")
+
+
+def figure(key, width="stretch"):
+    """One of the paper's own figures, with its caption.
+
+    width defaults to "stretch" rather than None: Streamlit rejects None
+    outright, and a figure that raises takes the whole tab down with it.
+    """
+    path, caption = RS.FIGURES[key]
+    full = os.path.join(FIGURE_ROOT, path)
+    if not os.path.exists(full):
+        return
+    st.image(full, caption=caption, width=width)
+
+
 @st.cache_data(show_spinner=False)
 def _load_csv(name):
     """A measurement written into artifacts/ by a script, or None if the
@@ -74,6 +91,9 @@ with summary:
         "which the paper notes no single prior study brings together."
     )
     st.html(G.pipeline(RS.STAGES))
+    st.markdown("")
+    with st.expander("The workflow as the paper draws it"):
+        figure("pipeline")
 
     st.markdown("#### Where it sits among prior work")
     st.dataframe(pd.DataFrame(RS.related_work()), hide_index=True,
@@ -217,6 +237,8 @@ with results:
         st.dataframe(RS.MODEL_TABLE.style.format(
             {column: "{:.2f}%" for column in RS.MODEL_TABLE.columns[1:]}),
             hide_index=True, use_container_width=True)
+        st.caption("Transcribed from the paper. The printed table:")
+        figure("table1")
 
     st.markdown(
         "XGBoost, LightGBM and TabNet each reached **98.75%** accuracy - 158 "
@@ -239,14 +261,27 @@ with results:
     )
 
     st.markdown("#### What drove the predictions")
-    st.plotly_chart(G.shap_ranking(RS.SHAP_FEATURES), use_container_width=True)
-    st.caption(RS.SHAP_NOTE)
-    st.markdown(
-        "The ranking mirrors the logic an analyst applies when weighing "
-        "allele sharing and Mendelian compatibility by hand, which supports "
-        "the argument that the accuracy rests on biologically coherent "
-        "reasoning rather than incidental correlation."
-    )
+    figure("shap_importance")
+    st.markdown(RS.SHAP_FINDING)
+    st.markdown(RS.SHAP_PER_CLASS)
+
+    with st.expander("Every feature, in the order SHAP put them"):
+        st.dataframe(
+            pd.DataFrame(RS.SHAP_FEATURES,
+                         columns=["Feature", "What it counts",
+                                  "Class it mostly supports"]),
+            hide_index=True, use_container_width=True)
+        st.caption(RS.SHAP_NOTE)
+
+    with st.expander("How the top features interact"):
+        figure("shap_interactions")
+        st.markdown(
+            "The off-diagonal panels show where one feature changes what "
+            "another is worth. `count_pc_compatible` against `count_ibs0` is "
+            "the clearest: once a pair already fails Mendelian compatibility "
+            "at several loci, further loci sharing no allele add little - the "
+            "exclusion has already been made."
+        )
 
     st.markdown("#### Against the likelihood ratio")
     st.markdown(RS.LR_FINDING)
