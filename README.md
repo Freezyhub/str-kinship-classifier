@@ -27,8 +27,9 @@ what the models found, and why the errors land where they do.
 ## What is in here
 
 ```
-app.py                 Streamlit interface - Home
-pages/                 Predict, Model vs LR, Model results, About
+app.py                 Streamlit entry point - names the three pages
+home.py                Project page - the study, and every caveat
+views/                 Relationship testing, The research
 kinship/               the library the app and the notebook share
   features.py            per-locus comparison -> 16 pair-level features
   lr.py                  classical likelihood ratio (Cotterman IBD)
@@ -80,7 +81,7 @@ scripts/deploy_space.sh <your-username>/str-kinship-classifier
 ```
 
 The script clones the Space, copies in only what the app needs (`app.py`,
-`pages/`, `kinship/`, `artifacts/`, `data/`, `.streamlit/`,
+`views/`, `kinship/`, `artifacts/`, `data/`, `.streamlit/`,
 `requirements.txt`), uses `huggingface/README.md` as the Space card, then
 commits and pushes. The notebook, tests and docs stay out, so the Space builds
 quickly. Git will ask for your Hugging Face username and an access token with

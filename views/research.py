@@ -1,9 +1,10 @@
 """The research, explained from the paper.
 
 Five tabs, in the order a reader needs them: what was asked, how it was done,
-what was built, what came out, and what none of it yet supports. A sixth tab
-holds this app's own rebuilt numbers, kept apart from the paper's so the two
-can never be read as one set of results.
+what was built, what came out, and what none of it yet supports. Nothing here is
+this app's own output: every figure on this page is the paper's, and the
+numbers produced by the model running in this repository live on the project
+page instead, so the two can never be read as one set of results.
 """
 import os
 import sys
@@ -23,9 +24,8 @@ ui.sidebar_about(bundle)
 st.title("The research")
 st.caption(RS.TITLE)
 
-summary, methodology, architecture, results, rebuilt, limits = st.tabs(
-    ["Summary", "Methodology", "Architecture", "Results",
-     "Reproduced here", "Limitations"])
+summary, methodology, architecture, results, limits = st.tabs(
+    ["Summary", "Methodology", "Architecture", "Results", "Limitations"])
 
 
 @st.cache_data(show_spinner=False)
@@ -252,8 +252,8 @@ with results:
     st.markdown(RS.LR_FINDING)
     st.caption(
         "Rebuilding that benchmark turned up two errors in the per-locus "
-        "index formulas. What correcting them changes is measured in the "
-        "**Reproduced here** tab; it does not alter the finding above."
+        "index formulas. What correcting them changes is measured on the "
+        "project page; it does not alter the finding above."
     )
 
     st.markdown("#### Report drafting")
@@ -267,117 +267,6 @@ with results:
     )
 
 # ---------------------------------------------------------------------------
-with rebuilt:
-    st.caption("Every figure in this tab is **reproduced here**, by a model "
-               "trained in this repository. None of it is from the paper.")
-
-    if not bundle.ready:
-        st.error("No model is loaded, so there is nothing to show.")
-    else:
-        if bundle.is_demo:
-            st.warning(
-                "These are **demo artefacts** - a model trained on simulated "
-                "profiles so the interface works out of the box, on a far "
-                "smaller run than the study. The gap between these numbers "
-                "and the paper's is the gap between a demonstration and the "
-                "research, not a contradiction of it.",
-                icon="\N{WARNING SIGN}")
-
-        metrics = bundle.card.get("test_metrics", {})
-        if metrics:
-            st.html(G.tiles([
-                ("%.1f%%" % (100 * metrics.get("Accuracy", 0)),
-                 "Test accuracy", "five classes, held out"),
-                ("%.3f" % metrics.get("F1_weighted", 0),
-                 "Weighted F1", "this model"),
-                ("%.3f" % metrics.get("ROC_AUC", 0),
-                 "ROC-AUC (macro)", "this model"),
-                (bundle.model_name, "Model", "selected here"),
-            ]))
-            st.markdown("")
-
-        if bundle.per_class is not None:
-            st.markdown("#### Per class")
-            st.dataframe(bundle.per_class, hide_index=True,
-                         use_container_width=True)
-            st.caption(
-                "Precision is how often a prediction of that class is right; "
-                "recall is how many of that class were found. Half-sibling "
-                "and avuncular pairs are the hard cases - they share identical "
-                "IBD coefficients, so no amount of autosomal STR evidence "
-                "fully separates them."
-            )
-
-        if bundle.results is not None:
-            with st.expander("All models rebuilt here"):
-                st.dataframe(bundle.results, hide_index=True,
-                             use_container_width=True)
-
-    # -----------------------------------------------------------------
-    # What correcting the index arithmetic changed
-    # -----------------------------------------------------------------
-    overall = _load_csv("correction_overall.csv")
-    by_class = _load_csv("correction_by_class.csv")
-    moves = _load_csv("correction_moves.csv")
-
-    if overall is not None and by_class is not None:
-        st.markdown("---")
-        st.markdown("#### What correcting the index arithmetic changed")
-        st.markdown(
-            "Porting the per-locus formulas out of the notebook turned up two "
-            "errors: the parent-child index at PQ vs PQ was exactly 1/2 too "
-            "large, and the half-sibling index at P vs P was the reciprocal "
-            "of the right answer. Both are corrected, and both are recorded "
-            "in `kinship.paternity.FORMULA_NOTES`."
-        )
-        st.markdown(
-            "The study's benchmark compares the **favoured** hypothesis with "
-            "the model's prediction, so what matters is not whether the "
-            "indices moved - they did - but whether the ordering of the "
-            "hypotheses moved with them. Scoring the same pairs both ways:"
-        )
-
-        row = overall[overall["Set"] == "All pairs"].iloc[0]
-        st.html(G.tiles([
-            ("%.1f%%" % (100 * row["Changed share"]),
-             "Pairs that changed", "%d of %d" % (row["Changed"], row["Pairs"])),
-            ("%.3f" % row["Accuracy before"], "LR accuracy before",
-             "notebook's formulas"),
-            ("%.3f" % row["Accuracy after"], "LR accuracy after",
-             "corrected"),
-            ("%d / %d" % (row["Wrong to right"], row["Right to wrong"]),
-             "Wrong to right / back", "of the pairs that changed"),
-        ]))
-        st.markdown("")
-        st.markdown(
-            "So about 95%% of pairs are unaffected, and the study's "
-            "qualitative finding - strong concordance between the two "
-            "approaches - holds either way. The movement is concentrated "
-            "almost entirely in one class."
-        )
-
-        st.plotly_chart(G.correction_effect(by_class),
-                        use_container_width=True)
-        st.caption(
-            "Axis clipped at 0.65. Second-degree recognition improves by 8.5 "
-            "points, which is where the half-sibling error was doing its "
-            "damage: a suppressed second-degree score let the full-sibling "
-            "hypothesis win pairs it should have lost."
-        )
-
-        if moves is not None and len(moves):
-            with st.expander("Where the favoured hypothesis moved"):
-                st.dataframe(moves, hide_index=True,
-                             use_container_width=True)
-
-        st.info(
-            "These are profiles simulated here, under this frequency table "
-            "and this simulator's assumptions - not a rerun of the study's "
-            "own 800 pairs. The direction and rough magnitude carry over; "
-            "the exact figures do not. Regenerate them with "
-            "`python scripts/measure_correction.py`.",
-            icon="\N{INFORMATION SOURCE}")
-
 # ---------------------------------------------------------------------------
 with limits:
     st.markdown("#### What these findings do not support")

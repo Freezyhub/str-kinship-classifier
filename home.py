@@ -20,6 +20,16 @@ from kinship import ui
 bundle = ui.get_bundle()
 ui.sidebar_about(bundle)
 
+@st.cache_data(show_spinner=False)
+def _load_csv(name):
+    """A measurement written into artifacts/ by a script, or None when the
+    script has not been run."""
+    from kinship import model_io
+
+    path = os.path.join(model_io.ARTIFACT_DIR, name)
+    return pd.read_csv(path) if os.path.exists(path) else None
+
+
 st.title("STR kinship classification")
 st.markdown(
     "Given the 24-locus STR profiles of two people, decide how they are "
@@ -129,8 +139,69 @@ st.table(caveats.set_index(""))
 st.markdown("### How the pipeline fits together")
 st.html(G.pipeline(RS.STAGES))
 
+# ---------------------------------------------------------------------------
+# What correcting the index arithmetic changed
+# ---------------------------------------------------------------------------
+overall = _load_csv("correction_overall.csv")
+by_class = _load_csv("correction_by_class.csv")
+moves = _load_csv("correction_moves.csv")
+
+if overall is not None and by_class is not None:
+    st.markdown("### What correcting the index arithmetic changed")
+    st.markdown(
+        "Porting the per-locus formulas out of the research notebook turned "
+        "up two errors: the parent-child index at PQ vs PQ was exactly 1/2 "
+        "too large, and the half-sibling index at P vs P was the reciprocal "
+        "of the right answer. Both are corrected here, and both are recorded "
+        "in `kinship.paternity.FORMULA_NOTES`."
+    )
+    st.markdown(
+        "The study's likelihood-ratio benchmark compares the **favoured** "
+        "hypothesis with the model's prediction, which is an argmax - so the "
+        "question is not whether the indices moved, but whether the ordering "
+        "of the hypotheses moved with them. Scoring the same pairs both ways:"
+    )
+
+    row = overall[overall["Set"] == "All pairs"].iloc[0]
+    st.html(G.tiles([
+        ("%.1f%%" % (100 * row["Changed share"]), "Pairs that changed",
+         "%d of %d" % (row["Changed"], row["Pairs"])),
+        ("%.3f" % row["Accuracy before"], "LR accuracy before",
+         "notebook's formulas"),
+        ("%.3f" % row["Accuracy after"], "LR accuracy after", "corrected"),
+        ("%d / %d" % (row["Wrong to right"], row["Right to wrong"]),
+         "Wrong to right / back", "of the pairs that changed"),
+    ]))
+    st.markdown("")
+    st.markdown(
+        "So about 95% of pairs are unaffected, and the study's qualitative "
+        "finding - strong concordance between the two approaches - holds "
+        "either way. The movement is concentrated almost entirely in one "
+        "class."
+    )
+
+    st.plotly_chart(G.correction_effect(by_class), use_container_width=True)
+    st.caption(
+        "Axis clipped at 0.65. Second-degree recognition improves by 8.5 "
+        "points, which is where the half-sibling error was doing its damage: "
+        "a suppressed second-degree score had been losing pairs to the "
+        "full-sibling hypothesis."
+    )
+
+    if moves is not None and len(moves):
+        with st.expander("Where the favoured hypothesis moved"):
+            st.dataframe(moves, hide_index=True, use_container_width=True)
+
+    st.info(
+        "These are profiles simulated here, under this frequency table and "
+        "this simulator's assumptions - not a rerun of the study's own 800 "
+        "pairs. The direction and rough magnitude carry over; the exact "
+        "figures do not. Regenerate them with "
+        "`python scripts/measure_correction.py`.",
+        icon="\N{INFORMATION SOURCE}")
+
 st.markdown("")
 st.caption(
-    "Figures throughout this site are labelled either *reported in the paper* "
-    "or *reproduced here*. They are never mixed."
+    "Figures on **The research** page are the paper's. Figures here are this "
+    "repository's own. They are never mixed."
 )

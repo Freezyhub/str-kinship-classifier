@@ -33,7 +33,7 @@ $repo = Split-Path -Parent $PSScriptRoot
 
 # Files the Space needs. Everything else - notebooks, tests, docs - stays out,
 # so the Space stays small and builds quickly.
-$items = @("app.py", "requirements.txt", "pages", "kinship", "artifacts", "data", ".streamlit")
+$items = @("app.py", "home.py", "requirements.txt", "views", "kinship", "artifacts", "data", ".streamlit")
 
 foreach ($item in $items) {
     if (-not (Test-Path (Join-Path $repo $item))) {

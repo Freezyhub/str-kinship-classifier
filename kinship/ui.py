@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
-# Allow `import kinship` when Streamlit runs a file inside pages/.
+# Allow `import kinship` when Streamlit runs a file inside views/.
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
