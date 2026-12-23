@@ -142,3 +142,17 @@ def test_the_embedded_card_does_not_pretend_to_resize_itself():
     tried. Code that looks like it sizes the frame, and does not, is worse
     than a constant with a reason attached."""
     assert "setFrameHeight" not in C.document(standalone=False)
+
+
+def test_both_documents_declare_the_viewport():
+    """Without this meta tag a phone lays the page out at 980px and scales it
+    down, so the card's own `@media (max-width: 760px)` rules never fire and
+    its text arrives unreadably small.
+
+    That stayed hidden for as long as the card was only ever embedded: inside
+    a frame it inherits nothing, but the Streamlit page around it carried its
+    own viewport tag, so the layout width came out right by accident. Opening
+    the standalone file on a phone, or framing it in a page that is not
+    Streamlit, is what exposes it."""
+    for standalone in (True, False):
+        assert 'name="viewport"' in C.document(standalone=standalone)

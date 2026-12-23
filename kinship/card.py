@@ -400,6 +400,7 @@ def document(standalone=True):
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>STR kinship classification - project card</title>
 <style>""" + chrome + """</style>
 </head>
