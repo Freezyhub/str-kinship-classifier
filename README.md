@@ -29,7 +29,7 @@ what the models found, and why the errors land where they do.
 ```
 app.py                 Streamlit entry point - names the four pages
 home.py                Project page - the study, and every caveat
-views/                 Relationship testing, The research, The original code
+views/                 Relationship testing, The research, Code
 kinship/               the library the app and the notebook share
   features.py            per-locus comparison -> 16 pair-level features
   lr.py                  classical likelihood ratio (Cotterman IBD)

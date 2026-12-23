@@ -19,7 +19,7 @@ from kinship import ui
 
 ui.sidebar_disclaimer()
 
-st.title("The original code")
+st.title("Code")
 st.caption("7006.3.ipynb - the Colab notebook the research was written in")
 
 source = SC.read_source()
