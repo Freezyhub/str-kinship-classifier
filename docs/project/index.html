@@ -12,7 +12,6 @@
 :root {
   --ink: #191919; --soft: #6b7280; --line: #e4e7eb; --panel: #ffffff;
   --accent: #257de0; --accent2: #f47230;
-  --warm1: #fdf0e3; --warm2: #fbe3cd;
   --font: 'Inter', 'Source Sans Pro', 'Segoe UI', system-ui, sans-serif;
   --mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
 }
@@ -21,23 +20,22 @@ body { margin: 0; font-family: var(--font); color: var(--ink);
        background: #fff; line-height: 1.6; }
 .wrap { width: min(820px, 100% - 40px); margin: 0 auto; }
 
-/* The masthead reuses the card's warm gradient, so arriving here from the
-   card does not feel like arriving at a different project. */
-header.top { background: linear-gradient(135deg, var(--warm1) 0%, #fff 55%,
-                                         var(--warm2) 100%);
+/* The card keeps its white panel on every surface it is shown; the page
+   does the same, so arriving here from the card changes nothing but the
+   amount of text. The only colour either carries is the accent. */
+header.top { background: var(--panel);
              border-bottom: 1px solid var(--line); padding: 44px 0 36px; }
 .eyebrow { font: 600 12px/1 var(--mono); letter-spacing: .14em;
            text-transform: uppercase; color: var(--accent); margin: 0 0 14px; }
 h1 { font-size: clamp(27px, 4vw, 40px); line-height: 1.12; margin: 0 0 14px;
      letter-spacing: -.02em; }
-.byline { color: var(--soft); font-size: 14.5px; margin: 0; }
 .back { display: inline-block; margin-top: 22px; font-size: 14px;
         color: var(--accent); text-decoration: none; font-weight: 600; }
 .back:hover { text-decoration: underline; }
 
-.banner { margin: 26px 0 0; padding: 13px 16px; border-radius: 10px;
-          background: #fff8ed; border: 1px solid #f3dcc0;
-          color: #7c4a12; font-size: 14px; }
+.banner { margin: 24px 0 0; padding-top: 16px;
+          border-top: 1px solid var(--line);
+          color: var(--soft); font-size: 13.5px; max-width: 62ch; }
 
 nav.toc { margin: 30px 0 0; padding: 0; display: flex; flex-wrap: wrap;
           gap: 8px; list-style: none; }
@@ -56,8 +54,8 @@ p { margin: 0 0 14px; }
 code { font-family: var(--mono); font-size: .9em; background: #f4f6f8;
        padding: 1.5px 5px; border-radius: 4px; }
 .note { color: var(--soft); font-size: 14px; }
-.warn { background: #fff8ed; border: 1px solid #f3dcc0; color: #7c4a12;
-        padding: 13px 16px; border-radius: 10px; font-size: 14.5px; }
+.warn { border-left: 2px solid var(--line); color: var(--soft);
+        padding: 2px 0 2px 14px; font-size: 14.5px; }
 ul { margin: 0 0 14px; padding-left: 20px; }
 li { margin-bottom: 7px; }
 
@@ -144,7 +142,6 @@ footer.end p { font-size: 13px; color: var(--soft); margin: 0; }
 <header class="top"><div class="wrap">
   <p class="eyebrow">Forensic genomics &middot; Explainable ML</p>
   <h1>Explainable Machine Learning for STR-based Kinship Classification with SciBERT-Supported Report Drafting</h1>
-  <p class="byline">Afeez Oluwaseun Akande, Pradeep Hewage, Ogunlola John Olalere, Adedeji Edward Adesola, Daniel Ndifreke Samuel and Oluwatosin Henry Oladiran<br>University of Greater Manchester, Bolton, England</p>
   <p class="banner">The profiles behind every figure on this page were simulated, not collected from people. The work is a methods demonstration and has not been validated for forensic or legal use.</p>
   <nav class="toc"><a href="#summary">Summary</a><a href="#methodology">Methodology</a><a href="#architecture">Architecture</a><a href="#results">Results</a><a href="#limitations">Limitations</a></nav>
 </div></header>

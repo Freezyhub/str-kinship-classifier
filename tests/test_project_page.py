@@ -67,3 +67,23 @@ def test_the_page_does_not_carry_the_chart_only_caption():
     There is no chart here, only the table, so repeating it would be
     explaining something the reader cannot see."""
     assert "axis starts at 94" not in FLAT
+
+
+def test_the_page_carries_no_author_names():
+    """The page is a portfolio piece, not a reprint of the paper's title
+    block. The author list and the institution live in kinship.research for
+    the citation; putting them in the masthead made the page read as the
+    paper itself."""
+    for name in RS.AUTHORS.split(", ") + [RS.INSTITUTION]:
+        assert name not in FLAT, name
+
+
+def test_the_page_uses_only_the_card_s_colours():
+    """Every colour on the page is one the card already uses, give or take
+    the near-white greys that separate a table head from its body. A tint
+    the card does not have reads as a second design."""
+    from_card = {"#191919", "#257de0", "#6b7280", "#e4e7eb",
+                 "#f47230", "#ffffff"}
+    greys = {"#f4f6f8", "#f7f9fb", "#fafbfc"}
+    found = set(re.findall(r"#[0-9a-f]{6}", PAGE))
+    assert found <= from_card | greys, found - from_card - greys
