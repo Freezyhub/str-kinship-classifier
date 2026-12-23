@@ -27,14 +27,15 @@ what the models found, and why the errors land where they do.
 ## What is in here
 
 ```
-app.py                 Streamlit entry point - names the three pages
+app.py                 Streamlit entry point - names the four pages
 home.py                Project page - the study, and every caveat
-views/                 Relationship testing, The research
+views/                 Relationship testing, The research, The original code
 kinship/               the library the app and the notebook share
   features.py            per-locus comparison -> 16 pair-level features
   lr.py                  classical likelihood ratio (Cotterman IBD)
   model_io.py            artifact loading
   simulate.py            Mendelian profile simulator
+  sourcecode.py          reads the Colab record for display; never writes
   ui.py                  shared page furniture
 notebooks/
   STR_Kinship_Research.ipynb   the research: all six models, end to end

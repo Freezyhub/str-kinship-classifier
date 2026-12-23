@@ -33,7 +33,9 @@ $repo = Split-Path -Parent $PSScriptRoot
 
 # Files the Space needs. Everything else - notebooks, tests, docs - stays out,
 # so the Space stays small and builds quickly.
-$items = @("app.py", "home.py", "requirements.txt", "views", "kinship", "artifacts", "data", ".streamlit")
+# docs/ carries the paper's figures and notebooks/ the provenance record;
+# both are read by pages, so a Space without them shows errors.
+$items = @("app.py", "home.py", "requirements.txt", "views", "kinship", "artifacts", "data", "docs", "notebooks", ".streamlit")
 
 foreach ($item in $items) {
     if (-not (Test-Path (Join-Path $repo $item))) {

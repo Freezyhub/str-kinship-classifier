@@ -27,4 +27,6 @@ st.navigation([
             icon=":material/biotech:", url_path="Relationship_testing"),
     st.Page("views/research.py", title="The research",
             icon=":material/science:", url_path="The_research"),
+    st.Page("views/source_code.py", title="The original code",
+            icon=":material/code:", url_path="The_original_code"),
 ]).run()
