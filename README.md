@@ -35,6 +35,7 @@ kinship/               the library the app and the notebook share
   lr.py                  classical likelihood ratio (Cotterman IBD)
   model_io.py            artifact loading
   simulate.py            Mendelian profile simulator
+  card.py                the project card: project page and portfolio file
   sourcecode.py          reads the Colab record for display; never writes
   ui.py                  shared page furniture
 notebooks/

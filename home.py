@@ -12,7 +12,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import pandas as pd
 import streamlit as st
+import streamlit.components.v1 as components
 
+from kinship import card as C
 from kinship import infographics as G
 from kinship import research as RS
 from kinship import ui
@@ -30,16 +32,25 @@ def _load_csv(name):
     return pd.read_csv(path) if os.path.exists(path) else None
 
 
-st.title("STR kinship classification")
-st.markdown(
-    "Given the 24-locus STR profiles of two people, decide how they are "
-    "related - **parent-child**, **full siblings**, **half siblings**, "
-    "**avuncular** or **unrelated** - compute the per-locus index behind that "
-    "decision, and draft the conclusion."
-)
-st.caption("%s - %s" % (RS.AUTHORS, RS.INSTITUTION))
+# ---------------------------------------------------------------------------
+# The card opens the page
+#
+# It carries the title, the one-paragraph statement of the problem, the
+# pipeline and the headline figures, so the page does not repeat any of them
+# underneath: what used to be st.title, the lede and the tiles is the card
+# now. Same card as docs/card/index.html, built from kinship/card.py.
+#
+# components.html, not st.html: the latter strips SVG and drops a <style>
+# block carrying data URIs, which between them take the logos and then the
+# whole design. The frame also keeps the card's CSS off Streamlit's own
+# furniture.
+# ---------------------------------------------------------------------------
+# scrolling=True is deliberate: see EMBED_HEIGHT for why the frame is sized
+# for the wide case and allowed to scroll on a narrow one rather than clip.
+components.html(C.document(standalone=False), height=C.EMBED_HEIGHT,
+                scrolling=True)
 
-st.html(G.tiles(RS.HEADLINES))
+st.caption("%s - %s" % (RS.AUTHORS, RS.INSTITUTION))
 
 st.markdown("")
 st.markdown(
