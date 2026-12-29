@@ -29,6 +29,7 @@ sys.path.insert(0, ROOT)
 from kinship import features as F          # noqa: E402
 from kinship import lr as LR                # noqa: E402
 from kinship import simulate               # noqa: E402
+from kinship.calibration import top_label_ece  # noqa: E402
 
 SEED = 42
 OUT = os.path.join(ROOT, "artifacts")
@@ -74,8 +75,10 @@ fit_seconds = time.time() - t0
 best = search.best_index_
 fold_scores = [search.cv_results_["split%d_test_score" % k][best] for k in range(len(folds))]
 
-y_pred = search.predict(X_test)
+t_pred = time.perf_counter()
 y_prob = search.predict_proba(X_test)
+pred_seconds = time.perf_counter() - t_pred
+y_pred = search.classes_[np.argmax(y_prob, axis=1)]
 y_bin = label_binarize(y_test, classes=np.arange(len(encoder.classes_)))
 
 metrics = {
@@ -88,9 +91,9 @@ metrics = {
     "ROC_AUC":     float(roc_auc_score(y_bin, y_prob, average="macro")),
     "PR_AUC":      float(average_precision_score(y_bin, y_prob, average="micro")),
     "Brier":       float(np.mean(np.sum((y_prob - y_bin) ** 2, axis=1))),
-    "ECE":         0.0,
+    "ECE":         top_label_ece(y_test, y_pred, y_prob),
     "Fit_seconds": float(fit_seconds),
-    "Pred_seconds": 0.01,
+    "Pred_seconds": float(pred_seconds),
 }
 
 joblib.dump(search.best_estimator_, os.path.join(OUT, "best_model_pipeline.joblib"))

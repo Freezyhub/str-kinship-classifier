@@ -21,8 +21,7 @@ is picked by a rule written down **before** any results are seen.
 modest - it is trained on 960 simulated pairs so the interface runs on
 clone.</sub>
 
-**Start here:** [the case study](docs/CASE_STUDY.md) - what the question was,
-what the models found, and why the errors land where they do.
+**Start here:** [the case study](docs/CASE_STUDY.md) and the [original research results](https://freezyhub.github.io/str-kinship/research/results/). The original study compares eight architectures; the repository's reproducibility notebook implements six model families. The committed demo artifact is a smaller XGBoost model with a different simulated evaluation. Keep the three contexts distinct; original research figures are reported, not independently reproduced here.
 
 ## What is in here
 
@@ -174,6 +173,8 @@ asserts the property above - that half-sibling and avuncular likelihood ratios
 come out identical.
 
 ## Honest limitations
+
+**Demo evaluation status:** older committed demo artifacts contain a placeholder ECE (0.0) and prediction time (0.01 s), not verified calibration or latency. Do not interpret them as measured results. The updated demo builder measures these values on evaluation and must be rerun before publishing replacement metrics. The group IDs are derived from simulated pairs and are not evidence of independence in real forensic data; rerunning with a documented split of both family identifiers and fold-local missing-value imputation is needed before stronger validation claims.
 
 - Simulated data throughout; no drop-out, stutter, mutation or mixtures.
 - Allele frequencies are estimated from the simulated set unless you upload a
